@@ -21,6 +21,8 @@ public interface PurchaseRepository {
 
     List<Purchase> findAllByLoan(Integer idLoan);
 
+    Optional<Purchase> findByLoanInstallment(Integer idLoanInstallment);
+
     List<Purchase> findPurchaseByUserId(Integer idUser);
 
     List<Purchase> findPurchaseByUserAndStatus(Integer idUser, PaymentStatus status);

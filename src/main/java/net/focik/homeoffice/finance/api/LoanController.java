@@ -241,13 +241,14 @@ class LoanController {
 
     @PutMapping("/installment")
     @PreAuthorize("hasAnyRole('ROLE_FINANCE', 'ROLE_ADMIN')")
-    public ResponseEntity<LoanInstallmentDto> updateLoanInstallment(@RequestBody LoanInstallmentDto loanInstallmentDto) {
-        log.info("Request to edit a loan installment with data: {}", loanInstallmentDto);
+    public ResponseEntity<LoanInstallmentDto> updateLoanInstallment(@RequestBody LoanInstallmentDto loanInstallmentDto,
+                                                                    @RequestParam(required = false) Integer idCard) {
+        log.info("Request to edit a loan installment with data: {}, idCard: {}", loanInstallmentDto, idCard);
 
         LoanInstallment loanInstallment = apiLoanMapper.toDomain(loanInstallmentDto);
         log.debug(MAPPED_LOAN_INSTALLMENT_DTO_TO_DOMAIN_OBJECT, loanInstallment);
 
-        LoanInstallment result = updateLoanUseCase.updateLoanInstallment(loanInstallment);
+        LoanInstallment result = updateLoanUseCase.updateLoanInstallment(loanInstallment, idCard);
         log.debug("Loan installment updated: {}", result);
 
         LoanInstallmentDto dto = apiLoanMapper.toDto(result);

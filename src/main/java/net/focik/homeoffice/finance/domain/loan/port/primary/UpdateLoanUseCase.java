@@ -9,5 +9,8 @@ public interface UpdateLoanUseCase {
 
     Loan updateLoan(Loan loan);
 
-    LoanInstallment updateLoanInstallment(LoanInstallment loanInstallment);
+    /**
+     * @param idCard karta kredytowa, którą zapłacono ratę (null = z konta) - zob. {@code LoanFacade}.
+     */
+    LoanInstallment updateLoanInstallment(LoanInstallment loanInstallment, Integer idCard);
 }

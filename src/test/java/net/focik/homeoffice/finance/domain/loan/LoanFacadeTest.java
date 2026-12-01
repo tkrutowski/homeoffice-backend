@@ -2,7 +2,13 @@ package net.focik.homeoffice.finance.domain.loan;
 
 import net.focik.homeoffice.finance.api.mapper.ApiLoanMapper;
 import net.focik.homeoffice.finance.domain.purchase.Purchase;
+import net.focik.homeoffice.finance.domain.exception.LoanInstallmentCardPurchaseAlreadyPaidException;
+import net.focik.homeoffice.finance.domain.exception.LoanNotValidException;
+import net.focik.homeoffice.finance.domain.purchase.port.primary.AddPurchaseUseCase;
+import net.focik.homeoffice.finance.domain.purchase.port.primary.DeletePurchaseUseCase;
 import net.focik.homeoffice.finance.domain.purchase.port.primary.GetPurchaseUseCase;
+import net.focik.homeoffice.finance.infrastructure.dto.BankTransactionDbDto;
+import org.javamoney.moneta.Money;
 import net.focik.homeoffice.finance.domain.purchase.port.primary.UpdatePurchaseUseCase;
 import net.focik.homeoffice.finance.infrastructure.jpa.BankTransactionDtoRepository;
 import net.focik.homeoffice.userservice.domain.AppUser;
@@ -25,7 +31,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -59,13 +67,17 @@ class LoanFacadeTest {
     private GetPurchaseUseCase getPurchaseUseCase;
     @Mock
     private UpdatePurchaseUseCase updatePurchaseUseCase;
+    @Mock
+    private AddPurchaseUseCase addPurchaseUseCase;
+    @Mock
+    private DeletePurchaseUseCase deletePurchaseUseCase;
 
     private LoanFacade loanFacade;
 
     @BeforeEach
     void setUp() {
         loanFacade = new LoanFacade(loanService, userFacade, bankTransactionRepository, apiLoanMapper,
-                getPurchaseUseCase, updatePurchaseUseCase);
+                getPurchaseUseCase, updatePurchaseUseCase, addPurchaseUseCase, deletePurchaseUseCase);
     }
 
     @AfterEach
@@ -495,5 +507,101 @@ class LoanFacadeTest {
                 .isInstanceOf(AccessDeniedException.class);
 
         verify(loanService, never()).updateLoan(any());
+    }
+
+    // ---- Rata zapłacona kartą kredytową (bez podwójnego liczenia wydatku) ----
+
+    private LoanInstallment installment(PaymentStatus status) {
+        return LoanInstallment.builder()
+                .idLoanInstallment(5)
+                .idLoan(99)
+                .installmentNumber(3)
+                .installmentAmountToPay(Money.of(500, "PLN"))
+                .installmentAmountPaid(Money.of(500, "PLN"))
+                .paymentDate(status == PaymentStatus.PAID ? LocalDate.of(2026, 11, 10) : null)
+                .paymentStatus(status)
+                .build();
+    }
+
+    @Test
+    @DisplayName("updateLoanInstallment paid with a card should create a linked card purchase instead of a LOAN_PAYMENT transaction")
+    void updateLoanInstallment_ShouldCreateCardPurchaseAndNoTransaction_WhenPaidWithCard() {
+        when(loanService.getLoanInstallment(5)).thenReturn(installment(PaymentStatus.TO_PAY));
+        when(loanService.findLoanById(99, false)).thenReturn(Loan.builder().id(99).idUser(7).name("Samochód").build());
+        when(addPurchaseUseCase.addPurchase(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        loanFacade.updateLoanInstallment(installment(PaymentStatus.PAID), 3);
+
+        ArgumentCaptor<Purchase> captor = ArgumentCaptor.forClass(Purchase.class);
+        verify(addPurchaseUseCase).addPurchase(captor.capture());
+        Purchase purchase = captor.getValue();
+        assertThat(purchase.getIdCard()).isEqualTo(3);
+        assertThat(purchase.getIdUser()).isEqualTo(7);
+        assertThat(purchase.getIdLoanInstallment()).isEqualTo(5);
+        assertThat(purchase.getAmount()).isEqualByComparingTo(new BigDecimal("500"));
+        assertThat(purchase.getPurchaseDate()).isEqualTo(LocalDate.of(2026, 11, 10));
+        assertThat(purchase.getPaymentStatus()).isEqualTo(PaymentStatus.TO_PAY);
+        assertThat(purchase.getName()).isEqualTo("Samochód: rata nr 3");
+        verify(bankTransactionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("updateLoanInstallment paid from the account should save a LOAN_PAYMENT transaction and no card purchase")
+    void updateLoanInstallment_ShouldSaveTransaction_WhenPaidWithoutCard() {
+        when(loanService.getLoanInstallment(5)).thenReturn(installment(PaymentStatus.TO_PAY));
+        Loan loan = Loan.builder().id(99).idUser(7).name("Samochód").build();
+        when(loanService.findLoanById(99, false)).thenReturn(loan);
+        when(apiLoanMapper.toBankTransaction(any(), eq(loan), anyInt(), anyInt())).thenReturn(BankTransactionDbDto.builder().build());
+
+        loanFacade.updateLoanInstallment(installment(PaymentStatus.PAID), null);
+
+        verify(bankTransactionRepository).save(any());
+        verify(addPurchaseUseCase, never()).addPurchase(any());
+    }
+
+    @Test
+    @DisplayName("updateLoanInstallment reverted to unpaid should delete its not yet repaid card purchase")
+    void updateLoanInstallment_ShouldDeleteUnpaidCardPurchase_WhenRevertedToUnpaid() {
+        when(loanService.getLoanInstallment(5)).thenReturn(installment(PaymentStatus.PAID));
+        when(getPurchaseUseCase.findByLoanInstallment(5)).thenReturn(Optional.of(
+                Purchase.builder().id(42).idLoanInstallment(5).paymentStatus(PaymentStatus.TO_PAY).build()));
+
+        loanFacade.updateLoanInstallment(installment(PaymentStatus.TO_PAY), null);
+
+        verify(loanService).updateLoanInstallment(any());
+        verify(deletePurchaseUseCase).deletePurchase(42);
+        verify(bankTransactionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("updateLoanInstallment marked PAID without a payment date should be rejected before anything is saved")
+    void updateLoanInstallment_ShouldThrow_WhenPaidWithoutPaymentDate() {
+        LoanInstallment paidWithoutDate = LoanInstallment.builder()
+                .idLoanInstallment(5)
+                .idLoan(99)
+                .installmentAmountPaid(Money.of(500, "PLN"))
+                .paymentStatus(PaymentStatus.PAID)
+                .build();
+
+        assertThatThrownBy(() -> loanFacade.updateLoanInstallment(paidWithoutDate, 3))
+                .isInstanceOf(LoanNotValidException.class);
+
+        verify(loanService, never()).updateLoanInstallment(any());
+        verify(addPurchaseUseCase, never()).addPurchase(any());
+        verify(bankTransactionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("updateLoanInstallment reverted to unpaid should be rejected when its card purchase is already repaid")
+    void updateLoanInstallment_ShouldThrow_WhenRevertedAndCardPurchaseAlreadyRepaid() {
+        when(loanService.getLoanInstallment(5)).thenReturn(installment(PaymentStatus.PAID));
+        when(getPurchaseUseCase.findByLoanInstallment(5)).thenReturn(Optional.of(
+                Purchase.builder().id(42).idLoanInstallment(5).paymentStatus(PaymentStatus.PAID).build()));
+
+        assertThatThrownBy(() -> loanFacade.updateLoanInstallment(installment(PaymentStatus.TO_PAY), null))
+                .isInstanceOf(LoanInstallmentCardPurchaseAlreadyPaidException.class);
+
+        verify(loanService, never()).updateLoanInstallment(any());
+        verify(deletePurchaseUseCase, never()).deletePurchase(anyInt());
     }
 }

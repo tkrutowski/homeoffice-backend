@@ -58,6 +58,11 @@ class PurchaseRepositoryAdapter implements PurchaseRepository {
     }
 
     @Override
+    public Optional<Purchase> findByLoanInstallment(Integer idLoanInstallment) {
+        return purchaseDtoRepository.findFirstByIdLoanInstallment(idLoanInstallment).map(mapper::toDomain);
+    }
+
+    @Override
     public List<Purchase> findPurchaseByUserId(Integer idUser) {
         return purchaseDtoRepository.findAllByIdUser(idUser).stream()
                 .map(loanDto -> mapper.toDomain(loanDto))

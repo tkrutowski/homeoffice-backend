@@ -27,4 +27,6 @@ public class PurchaseDto {
     private String otherInfo;
     private PaymentStatus paymentStatus;
     private Integer idLoan;
+    /** Tylko do odczytu: rata kredytu zaplacona ta karta (ustawiana przez PUT /api/v1/finance/loan/installment?idCard=). */
+    private Integer idLoanInstallment;
 }

@@ -46,4 +46,5 @@ public class PurchaseDbDto extends AuditableEntity {
 //    @Column(name = "czy_splacony")
     private PaymentStatus paymentStatus;
     private Integer idLoan;
+    private Integer idLoanInstallment;
 }

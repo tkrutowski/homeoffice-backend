@@ -9,6 +9,7 @@ import net.focik.homeoffice.finance.api.mapper.ApiPurchaseMapper;
 import net.focik.homeoffice.finance.domain.card.Card;
 import net.focik.homeoffice.finance.domain.card.CardFacade;
 import net.focik.homeoffice.finance.domain.card.PaymentDeadlineCalculator;
+import net.focik.homeoffice.finance.domain.loan.LoanFacade;
 import net.focik.homeoffice.finance.domain.purchase.port.primary.AddPurchaseUseCase;
 import net.focik.homeoffice.finance.domain.purchase.port.primary.CalculatePaymentDeadlineUseCase;
 import net.focik.homeoffice.finance.domain.purchase.port.primary.DeletePurchaseUseCase;
@@ -71,7 +72,12 @@ public class PurchaseFacade implements AddPurchaseUseCase, UpdatePurchaseUseCase
 
         if (previousStatus != PaymentStatus.PAID && paymentStatus == PaymentStatus.PAID && purchase.getPaymentDate() != null) {
 
-            var bankTransaction = apiPurchaseMapper.toBankTransaction(purchase, findCategoryByCard(purchase.getIdCard()));
+            // Rata kredytu zaplacona karta: wydatek dostaje kategorie kredytu zamiast domyslnej kategorii karty
+            // (to jedyny wydatek za te rate - przy zaplacie raty karta transakcja LOAN_PAYMENT nie powstaje).
+            Integer categoryId = purchase.getIdLoanInstallment() != null
+                    ? LoanFacade.TRANSACTION_CATEGORY_ID_LOAN
+                    : findCategoryByCard(purchase.getIdCard());
+            var bankTransaction = apiPurchaseMapper.toBankTransaction(purchase, categoryId);
             bankTransactionRepository.save(bankTransaction);
 
             log.info("Purchase paid: purchaseId={}, amount={}, date={}, transactionId={}",
@@ -104,6 +110,8 @@ public class PurchaseFacade implements AddPurchaseUseCase, UpdatePurchaseUseCase
             // bez uprawnien do zarzadzania cudzymi zakupami nie mozna przepisac zakupu na inna osobe
             purchase.setIdUser(existingPurchase.getIdUser());
         }
+        // Powiazanie z rata ustawia tylko LoanFacade - formularz edycji zakupu go nie wysyla i nie moze go zgubic.
+        purchase.setIdLoanInstallment(existingPurchase.getIdLoanInstallment());
 
         return purchaseService.updatePurchase(purchase);
     }
@@ -132,6 +140,11 @@ public class PurchaseFacade implements AddPurchaseUseCase, UpdatePurchaseUseCase
     @Override
     public List<Purchase> findByLoan(int idLoan) {
         return purchaseService.findByLoan(idLoan);
+    }
+
+    @Override
+    public Optional<Purchase> findByLoanInstallment(int idLoanInstallment) {
+        return purchaseService.findByLoanInstallment(idLoanInstallment);
     }
 
     @Override

@@ -7,6 +7,7 @@ import org.springframework.data.domain.Page;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 public interface GetPurchaseUseCase {
 
@@ -15,6 +16,9 @@ public interface GetPurchaseUseCase {
     List<Purchase> findAllById(List<Integer> ids);
 
     List<Purchase> findByLoan(int idLoan);
+
+    /** Zakup na karcie, ktorym zaplacono dana rate kredytu (zob. {@code Purchase.idLoanInstallment}). */
+    Optional<Purchase> findByLoanInstallment(int idLoanInstallment);
 
     List<Purchase> findByUser(String userName, PaymentStatus paymentStatus, LocalDate date);
 

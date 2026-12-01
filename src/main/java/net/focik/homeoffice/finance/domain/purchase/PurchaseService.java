@@ -86,6 +86,10 @@ class PurchaseService {
         return purchaseRepository.findAllByLoan(idLoan);
     }
 
+    Optional<Purchase> findByLoanInstallment(int idLoanInstallment) {
+        return purchaseRepository.findByLoanInstallment(idLoanInstallment);
+    }
+
     @Transactional
     public void deletePurchase(int idPurchase) {
         purchaseRepository.deletePurchaseById(idPurchase);

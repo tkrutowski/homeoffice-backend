@@ -32,6 +32,12 @@ public class Purchase {
     private String imageUrl;
     /** Id kredytu, do ktorego zakup zostal wlaczony (zob. ConvertPurchasesToLoanUseCase). Null = zwykly zakup. */
     private Integer idLoan;
+    /**
+     * Id raty kredytu, ktora zostala zaplacona ta karta (zob. {@code UpdateLoanUseCase.updateLoanInstallment}
+     * z {@code idCard}). Zarzadzane przez system, nie przez edycje zakupu. Null = zwykly zakup.
+     * Wydatek za rate powstaje dopiero przy splacie tego zakupu, z kategoria kredytu.
+     */
+    private Integer idLoanInstallment;
 
     public void changePaymentStatus(PaymentStatus paymentStatus) {
         this.paymentStatus = paymentStatus;

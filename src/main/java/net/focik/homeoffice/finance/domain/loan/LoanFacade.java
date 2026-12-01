@@ -9,7 +9,11 @@ import net.focik.homeoffice.finance.domain.loan.port.primary.AddLoanUseCase;
 import net.focik.homeoffice.finance.domain.loan.port.primary.DeleteLoanUseCase;
 import net.focik.homeoffice.finance.domain.loan.port.primary.GetLoanUseCase;
 import net.focik.homeoffice.finance.domain.loan.port.primary.UpdateLoanUseCase;
+import net.focik.homeoffice.finance.domain.exception.LoanInstallmentCardPurchaseAlreadyPaidException;
+import net.focik.homeoffice.finance.domain.exception.LoanNotValidException;
 import net.focik.homeoffice.finance.domain.purchase.Purchase;
+import net.focik.homeoffice.finance.domain.purchase.port.primary.AddPurchaseUseCase;
+import net.focik.homeoffice.finance.domain.purchase.port.primary.DeletePurchaseUseCase;
 import net.focik.homeoffice.finance.domain.purchase.port.primary.GetPurchaseUseCase;
 import net.focik.homeoffice.finance.domain.purchase.port.primary.UpdatePurchaseUseCase;
 import net.focik.homeoffice.finance.infrastructure.jpa.BankTransactionDtoRepository;
@@ -37,7 +41,8 @@ import static net.focik.homeoffice.utils.PrivilegeHelper.*;
 @Component
 public class LoanFacade implements AddLoanUseCase, GetLoanUseCase, UpdateLoanUseCase, DeleteLoanUseCase {
 
-    private static final int TRANSACTION_CATEGORY_ID_LOAN = 7;
+    /** Kategoria wydatku za ratę kredytu - także gdy ratę zapłacono kartą (zob. PurchaseFacade). */
+    public static final int TRANSACTION_CATEGORY_ID_LOAN = 7;
     private static final int FIRM_ID_LOAN_PAYMENT = 38;
 
     private final LoanService loanService;
@@ -46,6 +51,8 @@ public class LoanFacade implements AddLoanUseCase, GetLoanUseCase, UpdateLoanUse
     private final ApiLoanMapper apiLoanMapper;
     private final GetPurchaseUseCase getPurchaseUseCase;
     private final UpdatePurchaseUseCase updatePurchaseUseCase;
+    private final AddPurchaseUseCase addPurchaseUseCase;
+    private final DeletePurchaseUseCase deletePurchaseUseCase;
 
     @Override
     @AuditLog(action = AuditAction.CREATE, entityType = "Loan")
@@ -210,34 +217,97 @@ public class LoanFacade implements AddLoanUseCase, GetLoanUseCase, UpdateLoanUse
         return loanService.findLoanById(loan.getId(), true);
     }
 
+    /**
+     * Zmiana raty i jej skutki (wydatek albo zakup na karcie) w jednej transakcji - błąd cofa wszystko.
+     *
+     * @param idCard karta kredytowa, którą zapłacono ratę; null = zapłata z konta. Brane pod uwagę
+     *               tylko przy zmianie statusu na {@code PAID}. Zamiast wydatku {@code LOAN_PAYMENT}
+     *               powstaje wtedy zakup na tej karcie powiązany z ratą, a wydatek (z kategorią kredytu)
+     *               dopiero przy spłacie tego zakupu - inaczej ta sama rata byłaby liczona dwa razy.
+     */
     @Override
+    @Transactional
     @AuditLog(action = AuditAction.UPDATE, entityType = "LoanInstallment")
-    public LoanInstallment updateLoanInstallment(LoanInstallment loanInstallment) {
-        Optional<LoanInstallment> previousInstallment = loanService.getLoanInstallment(loanInstallment.getIdLoanInstallment()) != null ?
-                Optional.of(loanService.getLoanInstallment(loanInstallment.getIdLoanInstallment())) : Optional.empty();
+    public LoanInstallment updateLoanInstallment(LoanInstallment loanInstallment, Integer idCard) {
+        int idInstallment = loanInstallment.getIdLoanInstallment();
+        // Bez daty rata zapisałaby się jako PAID, ale bez wydatku/zakupu na karcie - i to na stałe, bo kolejna
+        // zmiana PAID -> PAID nie jest już "zapłaceniem". Data decyduje też o miesiącu wydatku i terminie spłaty karty.
+        if (loanInstallment.getPaymentStatus() == PaymentStatus.PAID && loanInstallment.getPaymentDate() == null) {
+            throw new LoanNotValidException("Payment date is required for a paid loan installment (id = " + idInstallment + ")");
+        }
+        LoanInstallment previousInstallment = loanService.getLoanInstallment(idInstallment);
+
+        boolean becomesPaid = previousInstallment.getPaymentStatus() != PaymentStatus.PAID
+                && loanInstallment.getPaymentStatus() == PaymentStatus.PAID;
+        boolean becomesUnpaid = previousInstallment.getPaymentStatus() == PaymentStatus.PAID
+                && loanInstallment.getPaymentStatus() != PaymentStatus.PAID;
+
+        Optional<Purchase> cardPurchaseToRemove = becomesUnpaid
+                ? findUnpaidCardPurchaseOfInstallment(idInstallment)
+                : Optional.empty();
 
         LoanInstallment result = loanService.updateLoanInstallment(loanInstallment);
 
-        if (previousInstallment.isPresent() &&
-            previousInstallment.get().getPaymentStatus() != PaymentStatus.PAID &&
-            loanInstallment.getPaymentStatus() == PaymentStatus.PAID &&
-            loanInstallment.getPaymentDate() != null) {
-
+        if (becomesPaid) {
             // Bezpośrednio przez serwis - to wewnętrzny odczyt na potrzeby zapisu transakcji bankowej,
             // a nie odczyt "na żądanie" użytkownika, więc nie podlega kontroli własności z assertCanAccessLoan.
             Loan loan = loanService.findLoanById(loanInstallment.getIdLoan(), false);
-            var bankTransaction = apiLoanMapper.toBankTransaction(loanInstallment, loan, TRANSACTION_CATEGORY_ID_LOAN, FIRM_ID_LOAN_PAYMENT);
-            bankTransactionRepository.save(bankTransaction);
-
-            log.info("Loan installment paid: loanId={}, installmentId={}, amount={}, date={}, transactionId={}",
-                    loan.getId(),
-                    loanInstallment.getIdLoanInstallment(),
-                    loanInstallment.getInstallmentAmountPaid().getNumber().doubleValue(),
-                    loanInstallment.getPaymentDate(),
-                    bankTransaction.getId());
+            if (idCard != null) {
+                addCardPurchaseForInstallment(loanInstallment, loan, idCard);
+            } else {
+                saveLoanPaymentTransaction(loanInstallment, loan);
+            }
+        } else if (idCard != null) {
+            log.warn("idCard={} ignored for loan installment id={} - it is used only when the status changes to PAID",
+                    idCard, idInstallment);
         }
 
+        cardPurchaseToRemove.ifPresent(purchase -> {
+            deletePurchaseUseCase.deletePurchase(purchase.getId());
+            log.info("Loan installment id={} reverted to unpaid, removed its card purchase id={}", idInstallment, purchase.getId());
+        });
+
         return result;
+    }
+
+    private void saveLoanPaymentTransaction(LoanInstallment loanInstallment, Loan loan) {
+        var bankTransaction = apiLoanMapper.toBankTransaction(loanInstallment, loan, TRANSACTION_CATEGORY_ID_LOAN, FIRM_ID_LOAN_PAYMENT);
+        bankTransactionRepository.save(bankTransaction);
+
+        log.info("Loan installment paid: loanId={}, installmentId={}, amount={}, date={}, transactionId={}",
+                loan.getId(),
+                loanInstallment.getIdLoanInstallment(),
+                loanInstallment.getInstallmentAmountPaid().getNumber().doubleValue(),
+                loanInstallment.getPaymentDate(),
+                bankTransaction.getId());
+    }
+
+    private void addCardPurchaseForInstallment(LoanInstallment loanInstallment, Loan loan, int idCard) {
+        Purchase purchase = addPurchaseUseCase.addPurchase(Purchase.builder()
+                .idCard(idCard)
+                .idFirm(FIRM_ID_LOAN_PAYMENT)
+                .idUser(loan.getIdUser())
+                .name(String.format("%s: rata nr %d", loan.getName(), loanInstallment.getInstallmentNumber()))
+                .purchaseDate(loanInstallment.getPaymentDate())
+                .amount(loanInstallment.getInstallmentAmountPaid().getNumberStripped())
+                .paymentStatus(PaymentStatus.TO_PAY)
+                .idLoanInstallment(loanInstallment.getIdLoanInstallment())
+                .build());
+
+        log.info("Loan installment paid with card: loanId={}, installmentId={}, cardId={}, purchaseId={} (expense is recorded when the card purchase is repaid)",
+                loan.getId(), loanInstallment.getIdLoanInstallment(), idCard, purchase.getId());
+    }
+
+    /**
+     * Zakup na karcie, którym zapłacono ratę, do usunięcia przy cofnięciu płatności raty. Spłaconego
+     * zakupu nie ruszamy - jego wydatek jest już zaksięgowany, więc cofnięcie raty jest blokowane.
+     */
+    private Optional<Purchase> findUnpaidCardPurchaseOfInstallment(int idInstallment) {
+        Optional<Purchase> cardPurchase = getPurchaseUseCase.findByLoanInstallment(idInstallment);
+        if (cardPurchase.isPresent() && cardPurchase.get().getPaymentStatus() == PaymentStatus.PAID) {
+            throw new LoanInstallmentCardPurchaseAlreadyPaidException(idInstallment, cardPurchase.get().getId());
+        }
+        return cardPurchase;
     }
 
     @Override

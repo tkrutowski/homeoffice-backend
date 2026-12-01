@@ -50,6 +50,7 @@ public class ApiPurchaseMapper {
                 .otherInfo(purchase.getOtherInfo() == null ? "" : purchase.getOtherInfo())
                 .paymentStatus(purchase.getPaymentStatus())
                 .idLoan(purchase.getIdLoan())
+                .idLoanInstallment(purchase.getIdLoanInstallment())
                 .build();
     }
 
@@ -78,13 +79,16 @@ public class ApiPurchaseMapper {
         return BankTransactionDbDto.builder()
                 .idFirm(purchase.getIdFirm())
                 .idUser(UserHelper.getCurrentUserId())
-                .description(String.format("Zakup: %s", purchase.getName()))
+                .description(purchase.getIdLoanInstallment() != null
+                        ? purchase.getName()
+                        : String.format("Zakup: %s", purchase.getName()))
                 .transactionDate(purchase.getPaymentDate())
                 .amount(purchase.getAmount())
                 .transactionType(TransactionType.CARD_PAYMENT)
                 .transactionCategoryId(transactionCategoryId)
                 .purchaseId(purchase.getId())
-                .boughtOnCredit(false)
+                // wydatek poniesiony karta kredytowa, ksiegowany w dniu splaty karty
+                .boughtOnCredit(true)
                 .build();
     }
 }

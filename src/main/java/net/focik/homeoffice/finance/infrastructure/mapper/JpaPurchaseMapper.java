@@ -21,6 +21,7 @@ public class JpaPurchaseMapper {
                 .otherInfo(purchase.getOtherInfo())
                 .paymentStatus(purchase.getPaymentStatus())
                 .idLoan(purchase.getIdLoan())
+                .idLoanInstallment(purchase.getIdLoanInstallment())
                 .build();
     }
 
@@ -38,6 +39,7 @@ public class JpaPurchaseMapper {
                 .otherInfo(dto.getOtherInfo())
                 .paymentStatus(dto.getPaymentStatus())
                 .idLoan(dto.getIdLoan())
+                .idLoanInstallment(dto.getIdLoanInstallment())
                 .build();
     }
 }

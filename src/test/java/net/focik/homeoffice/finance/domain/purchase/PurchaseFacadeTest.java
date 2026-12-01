@@ -2,6 +2,8 @@ package net.focik.homeoffice.finance.domain.purchase;
 
 import net.focik.homeoffice.finance.api.mapper.ApiPurchaseMapper;
 import net.focik.homeoffice.finance.domain.card.CardFacade;
+import net.focik.homeoffice.finance.domain.loan.LoanFacade;
+import net.focik.homeoffice.finance.infrastructure.dto.BankTransactionDbDto;
 import net.focik.homeoffice.finance.infrastructure.jpa.BankTransactionDtoRepository;
 import net.focik.homeoffice.userservice.domain.AppUser;
 import net.focik.homeoffice.userservice.domain.UserFacade;
@@ -27,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -312,5 +315,34 @@ class PurchaseFacadeTest {
 
         verify(purchaseService).deletePurchase(99);
         verify(userFacade, never()).findUserByUsername(any());
+    }
+
+    // ---- Zakup na karcie, którym zapłacono ratę kredytu ----
+
+    @Test
+    @DisplayName("updatePurchaseStatus to PAID of a card purchase paying a loan installment should record the expense with the loan category")
+    void updatePurchaseStatus_ShouldUseLoanCategory_WhenPurchasePaysLoanInstallment() {
+        Purchase purchase = Purchase.builder().id(1).idUser(7).idCard(3).idLoanInstallment(5).amount(new java.math.BigDecimal("500"))
+                .paymentStatus(PaymentStatus.TO_PAY).build();
+        when(purchaseService.findPurchaseById(1)).thenReturn(purchase);
+        when(apiPurchaseMapper.toBankTransaction(any(), eq(LoanFacade.TRANSACTION_CATEGORY_ID_LOAN)))
+                .thenReturn(BankTransactionDbDto.builder().build());
+
+        purchaseFacade.updatePurchaseStatus(1, PaymentStatus.PAID);
+
+        verify(apiPurchaseMapper).toBankTransaction(purchase, LoanFacade.TRANSACTION_CATEGORY_ID_LOAN);
+        verify(bankTransactionRepository).save(any());
+        verify(cardFacade, never()).findById(anyInt());
+    }
+
+    @Test
+    @DisplayName("updatePurchase should keep the link to the loan installment, which the edit form does not send")
+    void updatePurchase_ShouldKeepLoanInstallmentLink() {
+        when(purchaseService.findPurchaseById(1)).thenReturn(Purchase.builder().id(1).idUser(7).idLoanInstallment(5).build());
+        when(purchaseService.updatePurchase(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Purchase result = purchaseFacade.updatePurchase(Purchase.builder().id(1).idUser(7).build());
+
+        assertThat(result.getIdLoanInstallment()).isEqualTo(5);
     }
 }

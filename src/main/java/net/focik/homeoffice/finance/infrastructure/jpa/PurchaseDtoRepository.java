@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface PurchaseDtoRepository extends JpaRepository<PurchaseDbDto, Integer> {
@@ -23,6 +24,8 @@ public interface PurchaseDtoRepository extends JpaRepository<PurchaseDbDto, Inte
     List<PurchaseDbDto> findAllByIdFirm(Integer idFirm);
 
     List<PurchaseDbDto> findAllByIdLoan(Integer idLoan);
+
+    Optional<PurchaseDbDto> findFirstByIdLoanInstallment(Integer idLoanInstallment);
 
     List<PurchaseDbDto> findAllByIdUserAndPaymentStatus(Integer idUser, PaymentStatus status);
 
