@@ -48,8 +48,14 @@ class BookSearchServiceTest {
 
     /** Ekstraktor, który nie powinien być wołany (testy wyszukiwania po tytule/autorze). */
     private static BookQueryExtractorPort unusedExtractor() {
-        return text -> {
-            throw new AssertionError("extractor should not be called");
+        return new BookQueryExtractorPort() {
+            public BookQuery extract(String text) {
+                throw new AssertionError("extractor should not be called");
+            }
+
+            public BookQuery extractFromImage(byte[] image, String mimeType) {
+                throw new AssertionError("extractor should not be called");
+            }
         };
     }
 
@@ -139,6 +145,7 @@ class BookSearchServiceTest {
     /** Ekstraktor zwracający z góry zadane zapytanie i zapamiętujący, z jakim tekstem go wołano. */
     private static class FakeExtractor implements BookQueryExtractorPort {
         final List<String> calls = new ArrayList<>();
+        final List<String> imageCalls = new ArrayList<>();
         private final BookQuery query;
 
         FakeExtractor(BookQuery query) {
@@ -147,6 +154,11 @@ class BookSearchServiceTest {
 
         public BookQuery extract(String text) {
             calls.add(text);
+            return query;
+        }
+
+        public BookQuery extractFromImage(byte[] image, String mimeType) {
+            imageCalls.add(mimeType);
             return query;
         }
     }
@@ -200,11 +212,65 @@ class BookSearchServiceTest {
 
     @Test
     void textSearchPropagatesExtractionFailure() {
-        BookSearchService service = newService(List.of(port("a", List.of())), text -> {
-            throw new BookQueryExtractionException("Nie udało się zrozumieć zapytania", new RuntimeException("AI down"));
-        });
+        BookSearchService service = newService(List.of(port("a", List.of())), failingExtractor());
 
         assertThrows(BookQueryExtractionException.class, () -> service.searchBooksByText("cokolwiek", USER));
+    }
+
+    private static BookQueryExtractorPort failingExtractor() {
+        return new BookQueryExtractorPort() {
+            public BookQuery extract(String text) {
+                throw new BookQueryExtractionException("Nie udało się zrozumieć zapytania", new RuntimeException("AI down"));
+            }
+
+            public BookQuery extractFromImage(byte[] image, String mimeType) {
+                throw new BookQueryExtractionException("Nie udało się odczytać książki ze zdjęcia", new RuntimeException("AI down"));
+            }
+        };
+    }
+
+    // --- wyszukiwanie ze zdjęcia okładki ---
+
+    private static final byte[] IMAGE = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x00};
+
+    @Test
+    void imageSearchSearchesWithTitleAndAuthorReadFromCover() {
+        FakeExtractor extractor = new FakeExtractor(new BookQuery("Rodzinny interes", "Wojciech Chmielarz", null, null));
+        BookSearchService service = newService(List.of(port("a", List.of(ROSLUND, CHMIELARZ, AVENGERS))), extractor);
+
+        BookTextSearchResult found = service.searchBooksByImage(IMAGE, "image/jpeg");
+
+        assertEquals(List.of("image/jpeg"), extractor.imageCalls);
+        assertEquals(BookQueryIntent.FIND_BOOK, found.query().intent());
+        assertSame(CHMIELARZ, found.candidates().get(0));
+        assertSame(CHMIELARZ, found.bestMatch());
+        assertNull(found.series());
+    }
+
+    @Test
+    void imageWithoutReadableTitleGivesEmptyCandidatesWithoutCallingSources() {
+        FakeExtractor extractor = new FakeExtractor(BookQuery.empty());
+        BookSearchService service = newService(List.of(failingPort()), extractor);
+
+        BookTextSearchResult found = service.searchBooksByImage(IMAGE, "image/png");
+
+        assertTrue(found.candidates().isEmpty());
+        assertNull(found.bestMatch());
+    }
+
+    @Test
+    void emptyImageIsNotSentToExtractor() {
+        BookSearchService service = service(failingPort());
+
+        assertTrue(service.searchBooksByImage(new byte[0], "image/jpeg").candidates().isEmpty());
+        assertTrue(service.searchBooksByImage(null, "image/jpeg").candidates().isEmpty());
+    }
+
+    @Test
+    void imageSearchPropagatesExtractionFailure() {
+        BookSearchService service = newService(List.of(port("a", List.of())), failingExtractor());
+
+        assertThrows(BookQueryExtractionException.class, () -> service.searchBooksByImage(IMAGE, "image/jpeg"));
     }
 
     // --- bestMatch ---

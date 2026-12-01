@@ -1,4 +1,4 @@
-# Wyszukiwanie książek i cykli (tekst, głos, pytania o cykle)
+# Wyszukiwanie książek i cykli (tekst, głos, zdjęcie okładki, pytania o cykle)
 
 Dokumentacja wyszukiwania książek po tytule i autorze oraz asystenta tekstowego, który rozumie zdania typu
 „znajdź mi książkę *Rodzinny interes* autora Chmielarz" albo „znajdź następną książkę z cyklu Bezimienny".
@@ -17,6 +17,8 @@ Moduł `library`.
 - Wynik jest **konserwatywny**: `bestMatch` (kandydat, którego można zaznaczyć bez pytania) pojawia się tylko wtedy,
   gdy wynik jest jednoznaczny. W razie wątpliwości użytkownik wybiera z listy.
 - Dyktowanie głosem dzieje się **w przeglądarce** (Web Speech API). Backend widzi tylko tekst.
+- **Zdjęcie okładki** (`POST /search/image`) idzie tym samym potokiem co `FIND_BOOK`: Claude (vision) tylko odczytuje
+  tytuł i autora z okładki, dalej jest zwykłe wyszukiwanie w źródłach. Zdjęcie nigdy nie daje pytania o cykl.
 
 ## Przepływ
 
@@ -154,12 +156,32 @@ Status tomu (`volumes[].status`, `lastRead.status`, `next.status`):
 
 | Kod | Kiedy |
 |---|---|
-| `400` | pusty tekst, tekst dłuższy niż 500 znaków (`/search/text`), pusty `title` (`/search`) |
-| `503` | model AI niedostępny lub nie udało się zinterpretować tekstu (`BookQueryExtractionException`) |
+| `400` | pusty tekst, tekst dłuższy niż 500 znaków (`/search/text`), pusty `title` (`/search`), pusty plik (`/search/image`) |
+| `413` | zdjęcie większe niż 5 MB (`/search/image`) |
+| `415` | zdjęcie w formacie innym niż JPEG/PNG/GIF/WebP, np. HEIC (`/search/image`) |
+| `503` | model AI niedostępny lub nie udało się zinterpretować tekstu/obrazu (`BookQueryExtractionException`) |
 | `401`/`403` | brak tokenu / uprawnień |
 | `500` (wg kodu, nieprzetestowane) | niepoprawne JSON-owe ciało albo brak parametru `title`; `ExceptionHandling` nie ma dla nich osobnych handlerów (jak opisano w `LOGGING.md`), więc frontend powinien wysyłać poprawne dane |
 
 Pytania o cykle nie rzucają błędami: brak cyklu, źródła itd. to `200` ze statusem w `series.status`.
+
+### `POST /search/image`
+
+`multipart/form-data` z jednym polem `image` (zdjęcie okładki, grzbietu albo strony tytułowej jednej książki).
+Każde wywołanie to jedno zapytanie do modelu AI z obrazem.
+
+- Odpowiedź ma **ten sam kształt co `/search/text`**, zawsze z `intent = FIND_BOOK`, `series = null`
+  i `query.editionType`/`ownershipStatus`/`series` równymi `null` (ze zdjęcia nie wyciągamy podpowiedzi formularza).
+  `bestMatch` działa tak samo (dokładny tytuł + autor + przewaga nad drugim kandydatem).
+- Na zdjęciu nie ma czytelnego tytułu (albo to nie książka) → `200` z pustym `candidates` i `query.title = null`.
+- Typ obrazu jest rozpoznawany **po sygnaturze pliku**, nie po `Content-Type` od klienta
+  (`BookController.detectImageType`): JPEG, PNG, GIF, WebP. Inne formaty → `415`. **HEIC z iPhone'a nie jest
+  obsługiwany** (Claude go nie przyjmuje); frontend powinien przekonwertować zdjęcie (np. narysować na `<canvas>`
+  i wysłać `toBlob('image/jpeg')`), co i tak jest potrzebne do zmniejszenia.
+- Limit **5 MB** (limit API Claude na jeden obraz) → powyżej `413`. Większe niż `spring.servlet.multipart.max-file-size`
+  (10 MB) odrzuca już Spring. Claude i tak skaluje obraz do ok. 1568 px na dłuższym boku, więc frontend powinien
+  zmniejszać zdjęcie do ~1568 px (JPEG ~0,8) przed wysłaniem: szybszy upload, ok. 1,5 tys. tokenów na obraz.
+- Błąd modelu albo obraz, którego Claude nie przyjął → `503` (`BookQueryExtractionException`), jak przy tekście.
 
 ## Wyszukiwanie książek (`FIND_BOOK`)
 
@@ -298,13 +320,13 @@ Wszystko w `library/` (ścieżki względem `src/main/java/net/focik/homeoffice/`
 
 | Warstwa | Pliki |
 |---|---|
-| API | `api/BookController` (`GET /search`, `POST /search/text`), `api/dto/BookSearchResultDto`, `BookTextSearchRequestDto`, `BookTextSearchResponseDto`, `api/mapper/ApiBookSearchResultMapper` |
+| API | `api/BookController` (`GET /search`, `POST /search/text`, `POST /search/image`), `api/dto/BookSearchResultDto`, `BookTextSearchRequestDto`, `BookTextSearchResponseDto`, `api/mapper/ApiBookSearchResultMapper` |
 | Porty | `port/primary/SearchBookUseCase`, `SearchSeriesUseCase`, `FindUserBookUseCase.findUserBooksInSeries`; `port/secondary/BookSearchPort`, `BookQueryExtractorPort`, `SeriesCatalogPort` |
 | Domena | `BookSearchService`, `SeriesQueryService`, `SearchText`; model: `BookQuery`, `BookQueryIntent`, `BookSearchResult`, `BookTextSearchResult`, `SeriesAnswer`, `SeriesAnswerStatus`, `SeriesVolume`, `SeriesVolumeStatus`; wyjątek `BookQueryExtractionException` |
 | Infrastruktura | `claude/ClaudeBookQueryExtractorAdapter`; `lubimyczytac/LubimyczytacBookSearchAdapter`, `LubimyczytacSeriesCatalogAdapter`; `bookbeat/BookbeatBookSearchAdapter` |
 | Inne | `LibraryFacade`, `UserBookService` (książki użytkownika w cyklu), `utils/exceptions/ExceptionHandling` (503) |
 
-Testy: `BookSearchServiceTest`, `SeriesQueryServiceTest`, `ClaudeBookQueryExtractorAdapterTest`,
+Testy: `BookSearchServiceTest`, `SeriesQueryServiceTest`, `ClaudeBookQueryExtractorAdapterTest`, `BookControllerImageTypeTest`,
 `LubimyczytacBookSearchAdapterTest`, `LubimyczytacSeriesCatalogAdapterTest`, `BookbeatBookSearchAdapterTest`.
 Testy sieciowe (na żywych serwisach) są pominięte; adaptery testowane na fragmentach prawdziwego HTML/JSON.
 
@@ -321,6 +343,11 @@ Widok `SERIES_NEXT`: karta „Następna" (`next`) i karta `lastRead`. Tom „czy
   znane tomy".
 Uwaga prywatnościowa: rozpoznawanie mowy w Chrome wysyła audio do serwerów Google.
 
+Zdjęcie okładki: `<input type="file" accept="image/*" capture="environment">` (na telefonie otwiera aparat) →
+zmniejszenie na `<canvas>` do ~1568 px i `toBlob('image/jpeg', 0.8)` (to też zamienia HEIC na JPEG) →
+`POST /search/image` (`FormData` z polem `image`) → ten sam widok kandydatów co dla `FIND_BOOK` z tekstu.
+Gotowy prompt dla sesji frontendu: `docs/BOOK_SEARCH_IMAGE_FRONTEND_PROMPT.md`.
+
 ## Znane ograniczenia / co dalej
 
 - **Sortowanie numerów tomów.** `BookController` sortuje `bookInSeriesNo` jako tekst w `/series/{id}` i `/author/{id}`
@@ -330,6 +357,8 @@ Uwaga prywatnościowa: rozpoznawanie mowy w Chrome wysyła audio do serwerów Go
 - **Brak timeoutu dla zawieszonego źródła** w `BookSearchService` (patrz „Limity, blokady, wydajność"); naturalna
   poprawka to uruchamianie źródeł równolegle z `completeOnTimeout`, jak w `AudiobookAvailabilityService`.
 - **`GET /search`** nie zwraca `bestMatch`.
-- **Zdjęcie okładki** (Claude vision → ten sam potok) jest zaplanowane jako osobny etap.
+- **Zdjęcie okładki**: jedna książka na zdjęcie (przy kilku model bierze tę na pierwszym planie); zdjęcie półki
+  z listą wielu książek to osobny przypadek. ISBN z kodu kreskowego nie jest odczytywany — nie sprawdzałem, czy
+  Lubimyczytac/BookBeat dobrze wyszukują po ISBN. Jakość odczytu na prawdziwych zdjęciach warto sprawdzić ręcznie.
 - Poprawność promptu na prawdziwych frazach mówionych warto sprawdzić ręcznie; testy jednostkowe pokrywają parser
   odpowiedzi modelu, nie jego decyzje.

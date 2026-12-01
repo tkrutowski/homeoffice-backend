@@ -3,7 +3,8 @@ package net.focik.homeoffice.library.api.dto;
 import java.util.List;
 
 /**
- * Odpowiedź na wolny tekst. {@code intent} mówi, którą część czytać:
+ * Odpowiedź na wolny tekst ({@code /search/text}) albo zdjęcie okładki ({@code /search/image} - wtedy zawsze
+ * {@code FIND_BOOK}). {@code intent} mówi, którą część czytać:
  * <ul>
  *   <li>{@code FIND_BOOK}: {@code candidates} i {@code bestMatch} ({@code series} jest null),</li>
  *   <li>{@code SERIES_ALL} / {@code SERIES_UNREAD} / {@code SERIES_NEXT}: {@code series} ({@code candidates} jest puste).</li>

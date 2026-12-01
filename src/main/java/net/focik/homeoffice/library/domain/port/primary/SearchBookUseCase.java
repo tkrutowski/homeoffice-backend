@@ -23,4 +23,14 @@ public interface SearchBookUseCase {
      * @throws net.focik.homeoffice.library.domain.exception.BookQueryExtractionException gdy tekstu nie udało się zinterpretować
      */
     BookTextSearchResult searchBooksByText(String text, String userName);
+
+    /**
+     * Szuka książki na podstawie zdjęcia okładki: model odczytuje tytuł i autora, dalej jak wyszukiwanie z tekstu
+     * (kandydaci + ewentualny {@code bestMatch}). Zdjęcie nigdy nie daje pytania o cykl. Gdy na zdjęciu nie da się
+     * odczytać tytułu, kandydaci są pustą listą.
+     *
+     * @param mimeType typ obrazu ({@code image/jpeg}, {@code image/png}, {@code image/gif}, {@code image/webp})
+     * @throws net.focik.homeoffice.library.domain.exception.BookQueryExtractionException gdy obrazu nie udało się przeanalizować
+     */
+    BookTextSearchResult searchBooksByImage(byte[] image, String mimeType);
 }

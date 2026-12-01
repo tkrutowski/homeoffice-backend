@@ -49,6 +49,25 @@ class BookSearchService implements SearchBookUseCase {
         }
         if (!query.hasTitle()) {
             log.debug("No title recognized in text '{}'", text);
+        }
+        return searchForBook(query);
+    }
+
+    @Override
+    public BookTextSearchResult searchBooksByImage(byte[] image, String mimeType) {
+        if (image == null || image.length == 0) {
+            return new BookTextSearchResult(BookQuery.empty(), List.of());
+        }
+        BookQuery query = queryExtractor.extractFromImage(image, mimeType);
+        if (!query.hasTitle()) {
+            log.debug("No title recognized in image ({} bytes)", image.length);
+        }
+        return searchForBook(query);
+    }
+
+    /** Wyszukiwanie pojedynczej książki po zapytaniu wyciągniętym z tekstu lub zdjęcia. */
+    private BookTextSearchResult searchForBook(BookQuery query) {
+        if (!query.hasTitle()) {
             return new BookTextSearchResult(query, List.of());
         }
         String title = query.title().trim();

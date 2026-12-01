@@ -20,10 +20,13 @@ import net.focik.homeoffice.utils.UserHelper;
 import org.modelmapper.ModelMapper;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -75,6 +78,56 @@ public class BookController {
         log.info("Text search understood as {} ({}), found {} candidates, series answer: {}", response.query(),
                 response.intent(), response.candidates().size(), response.series() == null ? null : response.series().status());
         return new ResponseEntity<>(response, HttpStatus.OK);
+    }
+
+    /** Limit API Claude dla jednego obrazu; frontend i tak powinien zmniejszać zdjęcie przed wysłaniem. */
+    static final int MAX_SEARCH_IMAGE_BYTES = 5 * 1024 * 1024;
+
+    /**
+     * Wyszukiwanie po zdjęciu okładki (multipart, pole {@code image}). Odpowiedź ma ten sam kształt co
+     * {@code /search/text} (zawsze intencja {@code FIND_BOOK}). Każde wywołanie to jedno zapytanie do modelu AI.
+     */
+    @PostMapping(value = "/search/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyAuthority('LIBRARY_READ_ALL','LIBRARY_READ') or hasRole('ROLE_ADMIN')")
+    ResponseEntity<BookTextSearchResponseDto> searchBooksByImage(@RequestParam("image") MultipartFile image) throws IOException {
+        log.info("Request to search books by image: {} bytes, declared type {}", image.getSize(), image.getContentType());
+        if (image.isEmpty()) {
+            return new ResponseEntity<>(HttpStatus.BAD_REQUEST);
+        }
+        if (image.getSize() > MAX_SEARCH_IMAGE_BYTES) {
+            return new ResponseEntity<>(HttpStatus.CONTENT_TOO_LARGE);
+        }
+        byte[] bytes = image.getBytes();
+        // typ z nagłówka bywa pusty/błędny (np. HEIC z iPhone'a) - liczy się zawartość pliku
+        String mimeType = detectImageType(bytes);
+        if (mimeType == null) {
+            log.info("Rejected search image: unsupported format (declared {})", image.getContentType());
+            return new ResponseEntity<>(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+        }
+        BookTextSearchResponseDto response = bookSearchResultMapper.toDto(
+                searchBookUseCase.searchBooksByImage(bytes, mimeType));
+        log.info("Image search understood as {}, found {} candidates", response.query(), response.candidates().size());
+        return new ResponseEntity<>(response, HttpStatus.OK);
+    }
+
+    /** Rozpoznaje formaty obsługiwane przez Claude po sygnaturze pliku; inne (HEIC, BMP...) dają null. */
+    static String detectImageType(byte[] b) {
+        if (b.length >= 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) {
+            return "image/jpeg";
+        }
+        if (b.length >= 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G'
+                && b[4] == 0x0D && b[5] == 0x0A && b[6] == 0x1A && b[7] == 0x0A) {
+            return "image/png";
+        }
+        if (b.length >= 6 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8'
+                && (b[4] == '7' || b[4] == '9') && b[5] == 'a') {
+            return "image/gif";
+        }
+        if (b.length >= 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
+                && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') {
+            return "image/webp";
+        }
+        return null;
     }
 
     @GetMapping("/{id}")
