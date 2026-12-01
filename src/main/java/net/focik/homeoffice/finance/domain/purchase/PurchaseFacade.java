@@ -9,6 +9,7 @@ import net.focik.homeoffice.finance.api.mapper.ApiPurchaseMapper;
 import net.focik.homeoffice.finance.domain.card.Card;
 import net.focik.homeoffice.finance.domain.card.CardFacade;
 import net.focik.homeoffice.finance.domain.card.PaymentDeadlineCalculator;
+import net.focik.homeoffice.finance.domain.fee.FeeFacade;
 import net.focik.homeoffice.finance.domain.loan.LoanFacade;
 import net.focik.homeoffice.finance.domain.purchase.port.primary.AddPurchaseUseCase;
 import net.focik.homeoffice.finance.domain.purchase.port.primary.CalculatePaymentDeadlineUseCase;
@@ -72,12 +73,7 @@ public class PurchaseFacade implements AddPurchaseUseCase, UpdatePurchaseUseCase
 
         if (previousStatus != PaymentStatus.PAID && paymentStatus == PaymentStatus.PAID && purchase.getPaymentDate() != null) {
 
-            // Rata kredytu zaplacona karta: wydatek dostaje kategorie kredytu zamiast domyslnej kategorii karty
-            // (to jedyny wydatek za te rate - przy zaplacie raty karta transakcja LOAN_PAYMENT nie powstaje).
-            Integer categoryId = purchase.getIdLoanInstallment() != null
-                    ? LoanFacade.TRANSACTION_CATEGORY_ID_LOAN
-                    : findCategoryByCard(purchase.getIdCard());
-            var bankTransaction = apiPurchaseMapper.toBankTransaction(purchase, categoryId);
+            var bankTransaction = apiPurchaseMapper.toBankTransaction(purchase, findTransactionCategory(purchase));
             bankTransactionRepository.save(bankTransaction);
 
             log.info("Purchase paid: purchaseId={}, amount={}, date={}, transactionId={}",
@@ -88,6 +84,20 @@ public class PurchaseFacade implements AddPurchaseUseCase, UpdatePurchaseUseCase
         }
 
         return result;
+    }
+
+    /**
+     * Rata kredytu/oplaty zaplacona karta dostaje kategorie kredytu/oplaty zamiast domyslnej kategorii karty
+     * (to jedyny wydatek za te rate - przy zaplacie raty karta wydatek nie powstaje).
+     */
+    private Integer findTransactionCategory(Purchase purchase) {
+        if (purchase.getIdLoanInstallment() != null) {
+            return LoanFacade.TRANSACTION_CATEGORY_ID_LOAN;
+        }
+        if (purchase.getIdFeeInstallment() != null) {
+            return FeeFacade.TRANSACTION_CATEGORY_ID_FEE;
+        }
+        return findCategoryByCard(purchase.getIdCard());
     }
 
     /** Kategoria transakcji skonfigurowana na karcie; null = transakcja bez kategorii. */
@@ -110,8 +120,9 @@ public class PurchaseFacade implements AddPurchaseUseCase, UpdatePurchaseUseCase
             // bez uprawnien do zarzadzania cudzymi zakupami nie mozna przepisac zakupu na inna osobe
             purchase.setIdUser(existingPurchase.getIdUser());
         }
-        // Powiazanie z rata ustawia tylko LoanFacade - formularz edycji zakupu go nie wysyla i nie moze go zgubic.
+        // Powiazanie z rata ustawia tylko LoanFacade/FeeFacade - formularz edycji zakupu go nie wysyla i nie moze go zgubic.
         purchase.setIdLoanInstallment(existingPurchase.getIdLoanInstallment());
+        purchase.setIdFeeInstallment(existingPurchase.getIdFeeInstallment());
 
         return purchaseService.updatePurchase(purchase);
     }
@@ -145,6 +156,11 @@ public class PurchaseFacade implements AddPurchaseUseCase, UpdatePurchaseUseCase
     @Override
     public Optional<Purchase> findByLoanInstallment(int idLoanInstallment) {
         return purchaseService.findByLoanInstallment(idLoanInstallment);
+    }
+
+    @Override
+    public Optional<Purchase> findByFeeInstallment(int idFeeInstallment) {
+        return purchaseService.findByFeeInstallment(idFeeInstallment);
     }
 
     @Override

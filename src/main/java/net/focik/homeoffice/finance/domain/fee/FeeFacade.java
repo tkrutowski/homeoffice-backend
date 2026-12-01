@@ -9,6 +9,13 @@ import net.focik.homeoffice.finance.domain.fee.port.primary.AddFeeUseCase;
 import net.focik.homeoffice.finance.domain.fee.port.primary.DeleteFeeUseCase;
 import net.focik.homeoffice.finance.domain.fee.port.primary.GetFeeUseCase;
 import net.focik.homeoffice.finance.domain.fee.port.primary.UpdateFeeUseCase;
+import net.focik.homeoffice.finance.domain.exception.FeeNotValidException;
+import net.focik.homeoffice.finance.domain.exception.InstallmentCardPurchaseAlreadyPaidException;
+import net.focik.homeoffice.finance.domain.purchase.Purchase;
+import net.focik.homeoffice.finance.domain.purchase.port.primary.AddPurchaseUseCase;
+import net.focik.homeoffice.finance.domain.purchase.port.primary.DeletePurchaseUseCase;
+import net.focik.homeoffice.finance.domain.purchase.port.primary.GetPurchaseUseCase;
+import jakarta.transaction.Transactional;
 import net.focik.homeoffice.finance.infrastructure.jpa.BankTransactionDtoRepository;
 import net.focik.homeoffice.userservice.domain.AppUser;
 import net.focik.homeoffice.userservice.domain.UserFacade;
@@ -34,12 +41,16 @@ import static net.focik.homeoffice.utils.PrivilegeHelper.*;
 @Component
 public class FeeFacade implements AddFeeUseCase, GetFeeUseCase, UpdateFeeUseCase, DeleteFeeUseCase {
 
-    private static final int TRANSACTION_CATEGORY_ID_FEE = 3;
+    /** Kategoria wydatku za rate oplaty - takze gdy rate zaplacono karta (zob. PurchaseFacade). */
+    public static final int TRANSACTION_CATEGORY_ID_FEE = 3;
 
     private final FeeService feeService;
     private final UserFacade userFacade;
     private final BankTransactionDtoRepository bankTransactionRepository;
     private final ApiFeeMapper apiFeeMapper;
+    private final GetPurchaseUseCase getPurchaseUseCase;
+    private final AddPurchaseUseCase addPurchaseUseCase;
+    private final DeletePurchaseUseCase deletePurchaseUseCase;
 
     @Override
     @AuditLog(action = AuditAction.CREATE, entityType = "Fee")
@@ -155,34 +166,97 @@ public class FeeFacade implements AddFeeUseCase, GetFeeUseCase, UpdateFeeUseCase
         return feeService.findFeeById(fee.getId(), true);
     }
 
+    /**
+     * Zmiana raty i jej skutki (wydatek albo zakup na karcie) w jednej transakcji - blad cofa wszystko.
+     *
+     * @param idCard karta kredytowa, ktora zaplacono rate; null = zaplata z konta. Brane pod uwage
+     *               tylko przy zmianie statusu na {@code PAID}. Zamiast wydatku powstaje wtedy zakup na tej
+     *               karcie powiazany z rata, a wydatek (z kategoria oplaty) dopiero przy splacie tego zakupu -
+     *               inaczej ta sama rata bylaby liczona dwa razy. Odpowiednik {@code LoanFacade.updateLoanInstallment}.
+     */
     @Override
+    @Transactional
     @AuditLog(action = AuditAction.UPDATE, entityType = "FeeInstallment")
-    public FeeInstallment updateFeeInstallment(FeeInstallment feeInstallment) {
-        Optional<FeeInstallment> previousInstallment = feeService.getFeeInstallment(feeInstallment.getIdFeeInstallment()) != null ?
-                Optional.of(feeService.getFeeInstallment(feeInstallment.getIdFeeInstallment())) : Optional.empty();
+    public FeeInstallment updateFeeInstallment(FeeInstallment feeInstallment, Integer idCard) {
+        int idInstallment = feeInstallment.getIdFeeInstallment();
+        // Bez daty rata zapisalaby sie jako PAID, ale bez wydatku/zakupu na karcie - i to na stale, bo kolejna
+        // zmiana PAID -> PAID nie jest juz "zaplaceniem". Data decyduje tez o miesiacu wydatku i terminie splaty karty.
+        if (feeInstallment.getPaymentStatus() == PaymentStatus.PAID && feeInstallment.getPaymentDate() == null) {
+            throw new FeeNotValidException("Payment date is required for a paid fee installment (id = " + idInstallment + ")");
+        }
+        FeeInstallment previousInstallment = feeService.getFeeInstallment(idInstallment);
+
+        boolean becomesPaid = previousInstallment.getPaymentStatus() != PaymentStatus.PAID
+                && feeInstallment.getPaymentStatus() == PaymentStatus.PAID;
+        boolean becomesUnpaid = previousInstallment.getPaymentStatus() == PaymentStatus.PAID
+                && feeInstallment.getPaymentStatus() != PaymentStatus.PAID;
+
+        Optional<Purchase> cardPurchaseToRemove = becomesUnpaid
+                ? findUnpaidCardPurchaseOfInstallment(idInstallment)
+                : Optional.empty();
 
         FeeInstallment result = feeService.updateFeeInstallment(feeInstallment);
 
-        if (previousInstallment.isPresent() &&
-            previousInstallment.get().getPaymentStatus() != PaymentStatus.PAID &&
-            feeInstallment.getPaymentStatus() == PaymentStatus.PAID &&
-            feeInstallment.getPaymentDate() != null) {
-
+        if (becomesPaid) {
             // Bezposrednio przez serwis - to wewnetrzny odczyt na potrzeby zapisu transakcji bankowej,
             // a nie odczyt "na zadanie" uzytkownika, wiec nie podlega kontroli wlasnosci z assertCanReadFee.
             Fee fee = feeService.findFeeById(feeInstallment.getIdFee(), false);
-            var bankTransaction = apiFeeMapper.toBankTransaction(feeInstallment, fee, TRANSACTION_CATEGORY_ID_FEE);
-            bankTransactionRepository.save(bankTransaction);
-
-            log.info("Fee installment paid: feeId={}, installmentId={}, amount={}, date={}, transactionId={}",
-                    fee.getId(),
-                    feeInstallment.getIdFeeInstallment(),
-                    feeInstallment.getInstallmentAmountPaid().getNumber().doubleValue(),
-                    feeInstallment.getPaymentDate(),
-                    bankTransaction.getId());
+            if (idCard != null) {
+                addCardPurchaseForInstallment(feeInstallment, fee, idCard);
+            } else {
+                saveFeePaymentTransaction(feeInstallment, fee);
+            }
+        } else if (idCard != null) {
+            log.warn("idCard={} ignored for fee installment id={} - it is used only when the status changes to PAID",
+                    idCard, idInstallment);
         }
 
+        cardPurchaseToRemove.ifPresent(purchase -> {
+            deletePurchaseUseCase.deletePurchase(purchase.getId());
+            log.info("Fee installment id={} reverted to unpaid, removed its card purchase id={}", idInstallment, purchase.getId());
+        });
+
         return result;
+    }
+
+    private void saveFeePaymentTransaction(FeeInstallment feeInstallment, Fee fee) {
+        var bankTransaction = apiFeeMapper.toBankTransaction(feeInstallment, fee, TRANSACTION_CATEGORY_ID_FEE);
+        bankTransactionRepository.save(bankTransaction);
+
+        log.info("Fee installment paid: feeId={}, installmentId={}, amount={}, date={}, transactionId={}",
+                fee.getId(),
+                feeInstallment.getIdFeeInstallment(),
+                feeInstallment.getInstallmentAmountPaid().getNumber().doubleValue(),
+                feeInstallment.getPaymentDate(),
+                bankTransaction.getId());
+    }
+
+    private void addCardPurchaseForInstallment(FeeInstallment feeInstallment, Fee fee, int idCard) {
+        Purchase purchase = addPurchaseUseCase.addPurchase(Purchase.builder()
+                .idCard(idCard)
+                .idFirm(fee.getFirm().getId())
+                .idUser(fee.getIdUser())
+                .name(String.format("Opłata za %s", fee.getName()))
+                .purchaseDate(feeInstallment.getPaymentDate())
+                .amount(feeInstallment.getInstallmentAmountPaid().getNumberStripped())
+                .paymentStatus(PaymentStatus.TO_PAY)
+                .idFeeInstallment(feeInstallment.getIdFeeInstallment())
+                .build());
+
+        log.info("Fee installment paid with card: feeId={}, installmentId={}, cardId={}, purchaseId={} (expense is recorded when the card purchase is repaid)",
+                fee.getId(), feeInstallment.getIdFeeInstallment(), idCard, purchase.getId());
+    }
+
+    /**
+     * Zakup na karcie, ktorym zaplacono rate, do usuniecia przy cofnieciu platnosci raty. Splaconego
+     * zakupu nie ruszamy - jego wydatek jest juz zaksiegowany, wiec cofniecie raty jest blokowane.
+     */
+    private Optional<Purchase> findUnpaidCardPurchaseOfInstallment(int idInstallment) {
+        Optional<Purchase> cardPurchase = getPurchaseUseCase.findByFeeInstallment(idInstallment);
+        if (cardPurchase.isPresent() && cardPurchase.get().getPaymentStatus() == PaymentStatus.PAID) {
+            throw InstallmentCardPurchaseAlreadyPaidException.forFee(idInstallment, cardPurchase.get().getId());
+        }
+        return cardPurchase;
     }
 
     @Override

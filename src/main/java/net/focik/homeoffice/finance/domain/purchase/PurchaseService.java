@@ -90,6 +90,10 @@ class PurchaseService {
         return purchaseRepository.findByLoanInstallment(idLoanInstallment);
     }
 
+    Optional<Purchase> findByFeeInstallment(int idFeeInstallment) {
+        return purchaseRepository.findByFeeInstallment(idFeeInstallment);
+    }
+
     @Transactional
     public void deletePurchase(int idPurchase) {
         purchaseRepository.deletePurchaseById(idPurchase);

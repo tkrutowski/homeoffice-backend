@@ -23,6 +23,8 @@ public interface PurchaseRepository {
 
     Optional<Purchase> findByLoanInstallment(Integer idLoanInstallment);
 
+    Optional<Purchase> findByFeeInstallment(Integer idFeeInstallment);
+
     List<Purchase> findPurchaseByUserId(Integer idUser);
 
     List<Purchase> findPurchaseByUserAndStatus(Integer idUser, PaymentStatus status);

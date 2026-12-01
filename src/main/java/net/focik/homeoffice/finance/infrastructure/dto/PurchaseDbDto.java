@@ -47,4 +47,5 @@ public class PurchaseDbDto extends AuditableEntity {
     private PaymentStatus paymentStatus;
     private Integer idLoan;
     private Integer idLoanInstallment;
+    private Integer idFeeInstallment;
 }

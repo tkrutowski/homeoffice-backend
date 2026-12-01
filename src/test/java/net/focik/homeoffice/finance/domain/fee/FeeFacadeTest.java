@@ -1,6 +1,16 @@
 package net.focik.homeoffice.finance.domain.fee;
 
 import net.focik.homeoffice.finance.api.mapper.ApiFeeMapper;
+import net.focik.homeoffice.finance.domain.exception.FeeNotValidException;
+import net.focik.homeoffice.finance.domain.exception.InstallmentCardPurchaseAlreadyPaidException;
+import net.focik.homeoffice.finance.domain.firm.Firm;
+import net.focik.homeoffice.finance.domain.purchase.Purchase;
+import net.focik.homeoffice.finance.domain.purchase.port.primary.AddPurchaseUseCase;
+import net.focik.homeoffice.finance.domain.purchase.port.primary.DeletePurchaseUseCase;
+import net.focik.homeoffice.finance.domain.purchase.port.primary.GetPurchaseUseCase;
+import net.focik.homeoffice.finance.infrastructure.dto.BankTransactionDbDto;
+import org.javamoney.moneta.Money;
+import org.mockito.ArgumentCaptor;
 import net.focik.homeoffice.finance.infrastructure.jpa.BankTransactionDtoRepository;
 import net.focik.homeoffice.userservice.domain.AppUser;
 import net.focik.homeoffice.userservice.domain.UserFacade;
@@ -19,7 +29,10 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.Optional;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -49,12 +62,19 @@ class FeeFacadeTest {
     private BankTransactionDtoRepository bankTransactionRepository;
     @Mock
     private ApiFeeMapper apiFeeMapper;
+    @Mock
+    private GetPurchaseUseCase getPurchaseUseCase;
+    @Mock
+    private AddPurchaseUseCase addPurchaseUseCase;
+    @Mock
+    private DeletePurchaseUseCase deletePurchaseUseCase;
 
     private FeeFacade feeFacade;
 
     @BeforeEach
     void setUp() {
-        feeFacade = new FeeFacade(feeService, userFacade, bankTransactionRepository, apiFeeMapper);
+        feeFacade = new FeeFacade(feeService, userFacade, bankTransactionRepository, apiFeeMapper,
+                getPurchaseUseCase, addPurchaseUseCase, deletePurchaseUseCase);
     }
 
     @AfterEach
@@ -365,5 +385,106 @@ class FeeFacadeTest {
 
         verify(feeService).deleteFeeInstallment(5);
         verify(userFacade, never()).findUserByUsername(any());
+    }
+
+    // ---- Rata oplaty zaplacona karta kredytowa (bez podwojnego liczenia wydatku) ----
+
+    private FeeInstallment feeInstallment(PaymentStatus status) {
+        return FeeInstallment.builder()
+                .idFeeInstallment(5)
+                .idFee(99)
+                .installmentAmountToPay(Money.of(120, "PLN"))
+                .installmentAmountPaid(Money.of(120, "PLN"))
+                .paymentDate(status == PaymentStatus.PAID ? LocalDate.of(2026, 11, 10) : null)
+                .paymentStatus(status)
+                .build();
+    }
+
+    private Fee fee() {
+        return Fee.builder().id(99).idUser(7).name("Internet").firm(Firm.builder().id(12).build()).build();
+    }
+
+    @Test
+    @DisplayName("updateFeeInstallment paid with a card should create a linked card purchase instead of a transaction")
+    void updateFeeInstallment_ShouldCreateCardPurchaseAndNoTransaction_WhenPaidWithCard() {
+        when(feeService.getFeeInstallment(5)).thenReturn(feeInstallment(PaymentStatus.TO_PAY));
+        when(feeService.findFeeById(99, false)).thenReturn(fee());
+        when(addPurchaseUseCase.addPurchase(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        feeFacade.updateFeeInstallment(feeInstallment(PaymentStatus.PAID), 3);
+
+        ArgumentCaptor<Purchase> captor = ArgumentCaptor.forClass(Purchase.class);
+        verify(addPurchaseUseCase).addPurchase(captor.capture());
+        Purchase purchase = captor.getValue();
+        assertThat(purchase.getIdCard()).isEqualTo(3);
+        assertThat(purchase.getIdUser()).isEqualTo(7);
+        assertThat(purchase.getIdFirm()).isEqualTo(12);
+        assertThat(purchase.getIdFeeInstallment()).isEqualTo(5);
+        assertThat(purchase.getIdLoanInstallment()).isNull();
+        assertThat(purchase.getAmount()).isEqualByComparingTo(new BigDecimal("120"));
+        assertThat(purchase.getPurchaseDate()).isEqualTo(LocalDate.of(2026, 11, 10));
+        assertThat(purchase.getPaymentStatus()).isEqualTo(PaymentStatus.TO_PAY);
+        assertThat(purchase.getName()).isEqualTo("Opłata za Internet");
+        verify(bankTransactionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("updateFeeInstallment paid from the account should save a transaction and no card purchase")
+    void updateFeeInstallment_ShouldSaveTransaction_WhenPaidWithoutCard() {
+        when(feeService.getFeeInstallment(5)).thenReturn(feeInstallment(PaymentStatus.TO_PAY));
+        Fee fee = fee();
+        when(feeService.findFeeById(99, false)).thenReturn(fee);
+        when(apiFeeMapper.toBankTransaction(any(), eq(fee), anyInt())).thenReturn(BankTransactionDbDto.builder().build());
+
+        feeFacade.updateFeeInstallment(feeInstallment(PaymentStatus.PAID), null);
+
+        verify(bankTransactionRepository).save(any());
+        verify(addPurchaseUseCase, never()).addPurchase(any());
+    }
+
+    @Test
+    @DisplayName("updateFeeInstallment marked PAID without a payment date should be rejected before anything is saved")
+    void updateFeeInstallment_ShouldThrow_WhenPaidWithoutPaymentDate() {
+        FeeInstallment paidWithoutDate = FeeInstallment.builder()
+                .idFeeInstallment(5)
+                .idFee(99)
+                .installmentAmountPaid(Money.of(120, "PLN"))
+                .paymentStatus(PaymentStatus.PAID)
+                .build();
+
+        assertThatThrownBy(() -> feeFacade.updateFeeInstallment(paidWithoutDate, 3))
+                .isInstanceOf(FeeNotValidException.class);
+
+        verify(feeService, never()).updateFeeInstallment(any());
+        verify(addPurchaseUseCase, never()).addPurchase(any());
+        verify(bankTransactionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("updateFeeInstallment reverted to unpaid should delete its not yet repaid card purchase")
+    void updateFeeInstallment_ShouldDeleteUnpaidCardPurchase_WhenRevertedToUnpaid() {
+        when(feeService.getFeeInstallment(5)).thenReturn(feeInstallment(PaymentStatus.PAID));
+        when(getPurchaseUseCase.findByFeeInstallment(5)).thenReturn(Optional.of(
+                Purchase.builder().id(42).idFeeInstallment(5).paymentStatus(PaymentStatus.TO_PAY).build()));
+
+        feeFacade.updateFeeInstallment(feeInstallment(PaymentStatus.TO_PAY), null);
+
+        verify(feeService).updateFeeInstallment(any());
+        verify(deletePurchaseUseCase).deletePurchase(42);
+        verify(bankTransactionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("updateFeeInstallment reverted to unpaid should be rejected when its card purchase is already repaid")
+    void updateFeeInstallment_ShouldThrow_WhenRevertedAndCardPurchaseAlreadyRepaid() {
+        when(feeService.getFeeInstallment(5)).thenReturn(feeInstallment(PaymentStatus.PAID));
+        when(getPurchaseUseCase.findByFeeInstallment(5)).thenReturn(Optional.of(
+                Purchase.builder().id(42).idFeeInstallment(5).paymentStatus(PaymentStatus.PAID).build()));
+
+        assertThatThrownBy(() -> feeFacade.updateFeeInstallment(feeInstallment(PaymentStatus.TO_PAY), null))
+                .isInstanceOf(InstallmentCardPurchaseAlreadyPaidException.class);
+
+        verify(feeService, never()).updateFeeInstallment(any());
+        verify(deletePurchaseUseCase, never()).deletePurchase(anyInt());
     }
 }

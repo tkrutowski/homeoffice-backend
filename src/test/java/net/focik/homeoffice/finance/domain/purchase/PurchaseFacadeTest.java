@@ -2,6 +2,7 @@ package net.focik.homeoffice.finance.domain.purchase;
 
 import net.focik.homeoffice.finance.api.mapper.ApiPurchaseMapper;
 import net.focik.homeoffice.finance.domain.card.CardFacade;
+import net.focik.homeoffice.finance.domain.fee.FeeFacade;
 import net.focik.homeoffice.finance.domain.loan.LoanFacade;
 import net.focik.homeoffice.finance.infrastructure.dto.BankTransactionDbDto;
 import net.focik.homeoffice.finance.infrastructure.jpa.BankTransactionDtoRepository;
@@ -338,11 +339,27 @@ class PurchaseFacadeTest {
     @Test
     @DisplayName("updatePurchase should keep the link to the loan installment, which the edit form does not send")
     void updatePurchase_ShouldKeepLoanInstallmentLink() {
-        when(purchaseService.findPurchaseById(1)).thenReturn(Purchase.builder().id(1).idUser(7).idLoanInstallment(5).build());
+        when(purchaseService.findPurchaseById(1)).thenReturn(Purchase.builder().id(1).idUser(7).idLoanInstallment(5).idFeeInstallment(6).build());
         when(purchaseService.updatePurchase(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         Purchase result = purchaseFacade.updatePurchase(Purchase.builder().id(1).idUser(7).build());
 
         assertThat(result.getIdLoanInstallment()).isEqualTo(5);
+        assertThat(result.getIdFeeInstallment()).isEqualTo(6);
+    }
+
+    @Test
+    @DisplayName("updatePurchaseStatus to PAID of a card purchase paying a fee installment should record the expense with the fee category")
+    void updatePurchaseStatus_ShouldUseFeeCategory_WhenPurchasePaysFeeInstallment() {
+        Purchase purchase = Purchase.builder().id(1).idUser(7).idCard(3).idFeeInstallment(5)
+                .amount(new java.math.BigDecimal("120")).paymentStatus(PaymentStatus.TO_PAY).build();
+        when(purchaseService.findPurchaseById(1)).thenReturn(purchase);
+        when(apiPurchaseMapper.toBankTransaction(any(), eq(FeeFacade.TRANSACTION_CATEGORY_ID_FEE)))
+                .thenReturn(BankTransactionDbDto.builder().build());
+
+        purchaseFacade.updatePurchaseStatus(1, PaymentStatus.PAID);
+
+        verify(apiPurchaseMapper).toBankTransaction(purchase, FeeFacade.TRANSACTION_CATEGORY_ID_FEE);
+        verify(cardFacade, never()).findById(anyInt());
     }
 }

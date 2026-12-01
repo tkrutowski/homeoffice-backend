@@ -258,13 +258,14 @@ class FeeController {
 
     @PutMapping("/installment")
     @PreAuthorize("hasAnyRole('ROLE_FINANCE', 'ROLE_ADMIN')")
-    public ResponseEntity<FeeInstallmentDto> updateFeeInstallment(@RequestBody FeeInstallmentDto feeInstallmentDto) {
-        log.info("Request to edit a fee installment with data: {}", feeInstallmentDto);
+    public ResponseEntity<FeeInstallmentDto> updateFeeInstallment(@RequestBody FeeInstallmentDto feeInstallmentDto,
+                                                                  @RequestParam(required = false) Integer idCard) {
+        log.info("Request to edit a fee installment with data: {}, idCard: {}", feeInstallmentDto, idCard);
 
         FeeInstallment feeInstallment = apiFeeMapper.toDomain(feeInstallmentDto);
         log.debug(MAPPED_FEE_INSTALLMENT_DTO_TO_DOMAIN_OBJECT, feeInstallment);
 
-        FeeInstallment result = updateFeeUseCase.updateFeeInstallment(feeInstallment);
+        FeeInstallment result = updateFeeUseCase.updateFeeInstallment(feeInstallment, idCard);
         log.debug("Fee installment updated: {}", result);
 
         log.info("Fee installment updated with id = " + result.getIdFeeInstallment());

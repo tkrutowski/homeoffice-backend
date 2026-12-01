@@ -51,6 +51,7 @@ public class ApiPurchaseMapper {
                 .paymentStatus(purchase.getPaymentStatus())
                 .idLoan(purchase.getIdLoan())
                 .idLoanInstallment(purchase.getIdLoanInstallment())
+                .idFeeInstallment(purchase.getIdFeeInstallment())
                 .build();
     }
 
@@ -79,7 +80,7 @@ public class ApiPurchaseMapper {
         return BankTransactionDbDto.builder()
                 .idFirm(purchase.getIdFirm())
                 .idUser(UserHelper.getCurrentUserId())
-                .description(purchase.getIdLoanInstallment() != null
+                .description(purchase.paysInstallment()
                         ? purchase.getName()
                         : String.format("Zakup: %s", purchase.getName()))
                 .transactionDate(purchase.getPaymentDate())

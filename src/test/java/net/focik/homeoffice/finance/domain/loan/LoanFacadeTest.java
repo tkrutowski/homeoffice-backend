@@ -2,7 +2,7 @@ package net.focik.homeoffice.finance.domain.loan;
 
 import net.focik.homeoffice.finance.api.mapper.ApiLoanMapper;
 import net.focik.homeoffice.finance.domain.purchase.Purchase;
-import net.focik.homeoffice.finance.domain.exception.LoanInstallmentCardPurchaseAlreadyPaidException;
+import net.focik.homeoffice.finance.domain.exception.InstallmentCardPurchaseAlreadyPaidException;
 import net.focik.homeoffice.finance.domain.exception.LoanNotValidException;
 import net.focik.homeoffice.finance.domain.purchase.port.primary.AddPurchaseUseCase;
 import net.focik.homeoffice.finance.domain.purchase.port.primary.DeletePurchaseUseCase;
@@ -599,7 +599,7 @@ class LoanFacadeTest {
                 Purchase.builder().id(42).idLoanInstallment(5).paymentStatus(PaymentStatus.PAID).build()));
 
         assertThatThrownBy(() -> loanFacade.updateLoanInstallment(installment(PaymentStatus.TO_PAY), null))
-                .isInstanceOf(LoanInstallmentCardPurchaseAlreadyPaidException.class);
+                .isInstanceOf(InstallmentCardPurchaseAlreadyPaidException.class);
 
         verify(loanService, never()).updateLoanInstallment(any());
         verify(deletePurchaseUseCase, never()).deletePurchase(anyInt());

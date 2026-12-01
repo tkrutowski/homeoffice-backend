@@ -29,4 +29,6 @@ public class PurchaseDto {
     private Integer idLoan;
     /** Tylko do odczytu: rata kredytu zaplacona ta karta (ustawiana przez PUT /api/v1/finance/loan/installment?idCard=). */
     private Integer idLoanInstallment;
+    /** Tylko do odczytu: rata oplaty zaplacona ta karta (ustawiana przez PUT /api/v1/finance/fee/installment?idCard=). */
+    private Integer idFeeInstallment;
 }

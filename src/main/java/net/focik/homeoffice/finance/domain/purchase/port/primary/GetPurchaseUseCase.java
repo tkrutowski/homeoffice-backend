@@ -20,6 +20,9 @@ public interface GetPurchaseUseCase {
     /** Zakup na karcie, ktorym zaplacono dana rate kredytu (zob. {@code Purchase.idLoanInstallment}). */
     Optional<Purchase> findByLoanInstallment(int idLoanInstallment);
 
+    /** Zakup na karcie, ktorym zaplacono dana rate oplaty (zob. {@code Purchase.idFeeInstallment}). */
+    Optional<Purchase> findByFeeInstallment(int idFeeInstallment);
+
     List<Purchase> findByUser(String userName, PaymentStatus paymentStatus, LocalDate date);
 
     List<Purchase> findByCard(int idCard);

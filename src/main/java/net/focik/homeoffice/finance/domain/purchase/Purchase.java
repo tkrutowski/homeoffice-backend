@@ -38,6 +38,13 @@ public class Purchase {
      * Wydatek za rate powstaje dopiero przy splacie tego zakupu, z kategoria kredytu.
      */
     private Integer idLoanInstallment;
+    /** Jak {@link #idLoanInstallment}, ale dla raty oplaty (zob. {@code UpdateFeeUseCase.updateFeeInstallment}). */
+    private Integer idFeeInstallment;
+
+    /** Zakup reprezentuje rate (kredytu albo oplaty) zaplacona karta - wydatek za te rate powstaje przy jego splacie. */
+    public boolean paysInstallment() {
+        return idLoanInstallment != null || idFeeInstallment != null;
+    }
 
     public void changePaymentStatus(PaymentStatus paymentStatus) {
         this.paymentStatus = paymentStatus;

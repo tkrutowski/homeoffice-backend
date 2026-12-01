@@ -9,5 +9,8 @@ public interface UpdateFeeUseCase {
 
     Fee updateFee(Fee fee);
 
-    FeeInstallment updateFeeInstallment(FeeInstallment feeInstallment);
+    /**
+     * @param idCard karta kredytowa, ktora zaplacono rate (null = z konta) - zob. {@code FeeFacade}.
+     */
+    FeeInstallment updateFeeInstallment(FeeInstallment feeInstallment, Integer idCard);
 }

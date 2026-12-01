@@ -9,7 +9,7 @@ import net.focik.homeoffice.finance.domain.loan.port.primary.AddLoanUseCase;
 import net.focik.homeoffice.finance.domain.loan.port.primary.DeleteLoanUseCase;
 import net.focik.homeoffice.finance.domain.loan.port.primary.GetLoanUseCase;
 import net.focik.homeoffice.finance.domain.loan.port.primary.UpdateLoanUseCase;
-import net.focik.homeoffice.finance.domain.exception.LoanInstallmentCardPurchaseAlreadyPaidException;
+import net.focik.homeoffice.finance.domain.exception.InstallmentCardPurchaseAlreadyPaidException;
 import net.focik.homeoffice.finance.domain.exception.LoanNotValidException;
 import net.focik.homeoffice.finance.domain.purchase.Purchase;
 import net.focik.homeoffice.finance.domain.purchase.port.primary.AddPurchaseUseCase;
@@ -305,7 +305,7 @@ public class LoanFacade implements AddLoanUseCase, GetLoanUseCase, UpdateLoanUse
     private Optional<Purchase> findUnpaidCardPurchaseOfInstallment(int idInstallment) {
         Optional<Purchase> cardPurchase = getPurchaseUseCase.findByLoanInstallment(idInstallment);
         if (cardPurchase.isPresent() && cardPurchase.get().getPaymentStatus() == PaymentStatus.PAID) {
-            throw new LoanInstallmentCardPurchaseAlreadyPaidException(idInstallment, cardPurchase.get().getId());
+            throw InstallmentCardPurchaseAlreadyPaidException.forLoan(idInstallment, cardPurchase.get().getId());
         }
         return cardPurchase;
     }
