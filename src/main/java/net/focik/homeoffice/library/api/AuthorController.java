@@ -5,9 +5,11 @@ import lombok.extern.slf4j.Slf4j;
 import net.focik.homeoffice.library.api.dto.AuthorDto;
 import net.focik.homeoffice.library.api.mapper.ApiAuthorMapper;
 import net.focik.homeoffice.library.domain.model.Author;
+import net.focik.homeoffice.library.domain.model.AuthorProgress;
 import net.focik.homeoffice.library.domain.port.primary.DeleteAuthorUseCase;
 import net.focik.homeoffice.library.domain.port.primary.FindAuthorUseCase;
 import net.focik.homeoffice.library.domain.port.primary.SaveAuthorUseCase;
+import net.focik.homeoffice.utils.UserHelper;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -38,10 +40,16 @@ public class AuthorController {
             return new ResponseEntity<>(HttpStatus.NO_CONTENT);
         }
         log.info("Found {} authors.", allAuthors.size());
+        Map<Integer, AuthorProgress> progress = authorUseCase.findAuthorProgress(UserHelper.getUserName());
         return new ResponseEntity<>(allAuthors.stream()
-                .peek(author -> log.debug("Found author {}", author))
-                .map(authorMapper::toDto)
-                .peek(dto -> log.debug("Mapped found author {}", dto))
+                .map(author -> {
+                    AuthorDto dto = authorMapper.toDto(author);
+                    AuthorProgress p = progress.getOrDefault(author.getId(), AuthorProgress.EMPTY);
+                    dto.setBookCount(p.bookCount());
+                    dto.setReadCount(p.readCount());
+                    dto.setReadNowCount(p.readNowCount());
+                    return dto;
+                })
                 .toList(), HttpStatus.OK);
     }
 

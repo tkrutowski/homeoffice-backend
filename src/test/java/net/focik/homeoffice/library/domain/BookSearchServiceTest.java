@@ -193,8 +193,9 @@ class BookSearchServiceTest {
     }
 
     @Test
-    void textSearchWithoutRecognizedTitleReturnsNoCandidatesAndSkipsSources() {
-        BookQuery noTitle = new BookQuery(null, "Chmielarz", null, null);
+    void textSearchWithoutTitleAndAuthorReturnsNoCandidatesAndSkipsSources() {
+        // sam autor (bez tytułu) szuka jego książek - patrz BookSearchServiceAuthorTest
+        BookQuery noTitle = new BookQuery(null, null, null, null);
         BookSearchService service = newService(
                 List.of(new BookSearchPort() {
                     public String sourceName() { return "must-not-be-called"; }

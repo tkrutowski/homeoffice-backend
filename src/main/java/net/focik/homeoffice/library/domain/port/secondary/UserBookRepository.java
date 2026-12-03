@@ -47,6 +47,9 @@ public interface UserBookRepository {
     /** Statusy pozycji użytkownika dla podanych książek: id książki → statusy wszystkich jej pozycji (książek bez pozycji brak w mapie). */
     Map<Integer, List<ReadingStatus>> findReadingStatusesByUserAndBooks(Long idUser, Collection<Integer> bookIds);
 
+    /** Id autora → status → liczba różnych książek użytkownika tego autora w tym statusie. */
+    Map<Integer, Map<ReadingStatus, Long>> countBooksByAuthorAndStatus(Long idUser);
+
     /** Id cyklu → status → liczba różnych książek użytkownika z tego cyklu w tym statusie. */
     Map<Integer, Map<ReadingStatus, Long>> countBooksBySeriesAndStatus(Long idUser);
 

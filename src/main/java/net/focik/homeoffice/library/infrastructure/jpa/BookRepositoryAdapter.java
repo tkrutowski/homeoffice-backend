@@ -131,4 +131,10 @@ public class BookRepositoryAdapter implements BookRepository {
         return bookDtoRepository.countBooksGroupedBySeries().stream()
                 .collect(Collectors.toMap(row -> (Integer) row[0], row -> (Long) row[1]));
     }
+
+    @Override
+    public Map<Integer, Long> countBooksByAuthor() {
+        return bookDtoRepository.countBooksGroupedByAuthor().stream()
+                .collect(Collectors.toMap(row -> (Integer) row[0], row -> (Long) row[1]));
+    }
 }

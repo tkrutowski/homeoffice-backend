@@ -34,6 +34,9 @@ public interface BookRepository {
 
     Optional<Book> findById(Integer id);
 
+    /** Id autora → liczba jego książek w katalogu (autorzy bez książek pominięci). */
+    Map<Integer, Long> countBooksByAuthor();
+
     /** Id cyklu → liczba książek tego cyklu w katalogu (cykle bez książek pominięte). */
     Map<Integer, Long> countBooksBySeries();
 

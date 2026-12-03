@@ -60,6 +60,10 @@ class UserBookService {
         return result;
     }
 
+    public Map<Integer, Map<ReadingStatus, Long>> countBooksByAuthorAndStatus(Long idUser) {
+        return userBookRepository.countBooksByAuthorAndStatus(idUser);
+    }
+
     public Map<Integer, Map<ReadingStatus, Long>> countBooksBySeriesAndStatus(Long idUser) {
         return userBookRepository.countBooksBySeriesAndStatus(idUser);
     }

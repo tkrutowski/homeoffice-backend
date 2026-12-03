@@ -169,6 +169,10 @@ public class BookService {
         );
     }
 
+    public Map<Integer, Long> countBooksByAuthor() {
+        return bookRepository.countBooksByAuthor();
+    }
+
     public Map<Integer, Long> countBooksBySeries() {
         return bookRepository.countBooksBySeries();
     }

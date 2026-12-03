@@ -25,6 +25,8 @@ import java.util.Map;
 class BookSearchService implements SearchBookUseCase {
 
     private static final int MAX_RESULTS = 10;
+    /** Wyszukiwanie po samym autorze zwraca jego książki - dłuższa lista niż przy jednym tytule. */
+    private static final int MAX_AUTHOR_RESULTS = 20;
     // punktacja dopasowania; dokładny tytuł > tytuł zawierający frazę, autor tylko dokłada punkt
     private static final int TITLE_EXACT = 4;
     private static final int TITLE_CONTAINS = 2;
@@ -68,7 +70,9 @@ class BookSearchService implements SearchBookUseCase {
     /** Wyszukiwanie pojedynczej książki po zapytaniu wyciągniętym z tekstu lub zdjęcia. */
     private BookTextSearchResult searchForBook(BookQuery query) {
         if (!query.hasTitle()) {
-            return new BookTextSearchResult(query, List.of());
+            // „znajdź książki autora X”: bez tytułu, ale z autorem - lista jego książek, bez „pewnego” wyboru
+            String author = query.author() == null ? "" : query.author().trim();
+            return new BookTextSearchResult(query, author.isEmpty() ? List.of() : searchBooksByAuthor(author));
         }
         String title = query.title().trim();
         String author = query.author() == null ? "" : query.author().trim();
@@ -119,6 +123,31 @@ class BookSearchService implements SearchBookUseCase {
         // sort jest stabilny - przy równym wyniku zostaje kolejność trafności ze źródła
         ranked.sort(Comparator.comparingInt((BookSearchResult r) -> score(r, cleanTitle, cleanAuthor)).reversed());
         return ranked.size() > MAX_RESULTS ? List.copyOf(ranked.subList(0, MAX_RESULTS)) : ranked;
+    }
+
+    /**
+     * Książki autora: źródła pytane frazą z nazwiskiem (Lubimyczytac rozumie autora we frazie; BookBeat szuka
+     * tylko po tytule, więc jego trafienia zwykle odpadają w filtrze). Zostają tylko wyniki, w których autorzy
+     * zawierają nazwisko (ostatni wyraz) - samo imię dawałoby książki innych osób o tym imieniu.
+     */
+    List<BookSearchResult> searchBooksByAuthor(String author) {
+        String surname = normalize(author).replaceAll(".*\\s", "");
+        Map<String, BookSearchResult> unique = new LinkedHashMap<>();
+        for (BookSearchPort port : searchPorts) {
+            try {
+                List<BookSearchResult> found = port.search(author, "");
+                log.debug("Author search '{}' in {}: {} results", author, port.sourceName(), found.size());
+                for (BookSearchResult result : found) {
+                    if (!surname.isEmpty() && normalize(result.authors()).contains(surname)) {
+                        unique.putIfAbsent(dedupeKey(result), result);
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Book search source {} failed: {}", port.sourceName(), e.getMessage());
+            }
+        }
+        List<BookSearchResult> results = new ArrayList<>(unique.values());
+        return results.size() > MAX_AUTHOR_RESULTS ? List.copyOf(results.subList(0, MAX_AUTHOR_RESULTS)) : results;
     }
 
     private int score(BookSearchResult result, String title, String author) {

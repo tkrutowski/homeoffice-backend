@@ -12,6 +12,10 @@ import java.util.List;
 
 interface BookDtoRepository extends JpaRepository<BookDbDto, Integer> {
 
+    /** Liczba książek w katalogu dla każdego autora: [id autora, liczba]. */
+    @Query("SELECT a.id, COUNT(DISTINCT b.id) FROM BookDbDto b JOIN b.authors a GROUP BY a.id")
+    List<Object[]> countBooksGroupedByAuthor();
+
     /** Liczba książek w katalogu dla każdego cyklu: [id cyklu, liczba]. */
     @Query("SELECT b.series.id, COUNT(b) FROM BookDbDto b WHERE b.series IS NOT NULL GROUP BY b.series.id")
     List<Object[]> countBooksGroupedBySeries();

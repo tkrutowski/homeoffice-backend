@@ -151,4 +151,15 @@ public class UserBookRepositoryAdapter implements UserBookRepository {
         }
         return result;
     }
+
+    @Override
+    public Map<Integer, Map<ReadingStatus, Long>> countBooksByAuthorAndStatus(Long idUser) {
+        Map<Integer, Map<ReadingStatus, Long>> result = new java.util.HashMap<>();
+        for (Object[] row : userBookDtoRepository.countBooksByAuthorAndStatus(idUser)) {
+            if (row[1] == null) continue;
+            result.computeIfAbsent((Integer) row[0], id -> new java.util.EnumMap<>(ReadingStatus.class))
+                    .put((ReadingStatus) row[1], (Long) row[2]);
+        }
+        return result;
+    }
 }

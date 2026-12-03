@@ -44,6 +44,11 @@ interface UserBookDtoRepository extends CrudRepository<UserBookDbDto, Integer> {
             "GROUP BY ub.book.series.id, ub.readingStatus")
     List<Object[]> countBooksBySeriesAndStatus(Long userId);
 
+    /** Książki użytkownika (bez powtórzeń) wg autora i statusu: [id autora, status, liczba książek]. */
+    @Query("SELECT a.id, ub.readingStatus, COUNT(DISTINCT ub.book.id) FROM UserBookDbDto ub JOIN ub.book.authors a " +
+            "WHERE ub.user.id = :userId GROUP BY a.id, ub.readingStatus")
+    List<Object[]> countBooksByAuthorAndStatus(Long userId);
+
     interface BookReadingStatusView {
         Integer getBookId();
 

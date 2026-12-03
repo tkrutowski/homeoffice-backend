@@ -214,6 +214,20 @@ public class LibraryFacade implements FindBookUseCase, SaveBookUseCase, DeleteBo
     }
 
     @Override
+    public Map<Integer, AuthorProgress> findAuthorProgress(String userName) {
+        AppUser user = userFacade.findUserByUsername(userName);
+        Map<Integer, Map<ReadingStatus, Long>> userCounts = userBookService.countBooksByAuthorAndStatus(user.getId());
+        Map<Integer, AuthorProgress> result = new java.util.HashMap<>();
+        bookService.countBooksByAuthor().forEach((authorId, bookCount) -> {
+            Map<ReadingStatus, Long> counts = userCounts.getOrDefault(authorId, Map.of());
+            result.put(authorId, new AuthorProgress(bookCount,
+                    Math.min(bookCount, counts.getOrDefault(ReadingStatus.READ, 0L)),
+                    counts.getOrDefault(ReadingStatus.READ_NOW, 0L)));
+        });
+        return result;
+    }
+
+    @Override
     public Map<Integer, SeriesProgress> findSeriesProgress(String userName) {
         AppUser user = userFacade.findUserByUsername(userName);
         Map<Integer, Map<ReadingStatus, Long>> userCounts = userBookService.countBooksBySeriesAndStatus(user.getId());
@@ -457,11 +471,9 @@ public class LibraryFacade implements FindBookUseCase, SaveBookUseCase, DeleteBo
     @Override
     @AuditLog(action = AuditAction.DELETE, entityType = "Author")
     public void deleteAuthor(Integer idAuthor) {
-        List<Book> allBooksByAuthor = bookService.findAllBooksByAuthor(idAuthor);
-        if (allBooksByAuthor.isEmpty()) {
-            authorService.deleteAuthor(idAuthor);
-        }
-        throw new BookAlreadyExistException(String.format("Nie można usunąć autora. Instnieją książki w bazie danych: %s",allBooksByAuthor.size()));
+        // AuthorService sam odrzuca autora z książkami (AuthorCanNotBeDeletedException). Wcześniej fasada rzucała
+        // wyjątek także po udanym usunięciu, więc każde usunięcie kończyło się komunikatem o błędzie.
+        authorService.deleteAuthor(idAuthor);
     }
 
     @Override
