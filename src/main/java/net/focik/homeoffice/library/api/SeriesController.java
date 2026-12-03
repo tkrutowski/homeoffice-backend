@@ -4,9 +4,11 @@ import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.focik.homeoffice.library.api.dto.SeriesDto;
 import net.focik.homeoffice.library.domain.model.Series;
+import net.focik.homeoffice.library.domain.model.SeriesProgress;
 import net.focik.homeoffice.library.domain.port.primary.DeleteSeriesUseCase;
 import net.focik.homeoffice.library.domain.port.primary.FindSeriesUseCase;
 import net.focik.homeoffice.library.domain.port.primary.SaveSeriesUseCase;
+import net.focik.homeoffice.utils.UserHelper;
 import org.modelmapper.ModelMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +16,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -37,10 +40,16 @@ public class SeriesController {
             return new ResponseEntity<>(HttpStatus.NOT_FOUND);
         }
         log.info("Found {} series", allSeries.size());
+        Map<Integer, SeriesProgress> progress = findSeriesUseCase.findSeriesProgress(UserHelper.getUserName());
         return new ResponseEntity<>(allSeries.stream()
-                .peek(series -> log.debug("Found series {}", series))
-                .map(series -> mapper.map(series, SeriesDto.class))
-                .peek(dto -> log.debug("Mapped found series {}", dto))
+                .map(series -> {
+                    SeriesDto dto = mapper.map(series, SeriesDto.class);
+                    SeriesProgress p = progress.getOrDefault(series.getId(), SeriesProgress.EMPTY);
+                    dto.setBookCount(p.bookCount());
+                    dto.setReadCount(p.readCount());
+                    dto.setReadNowCount(p.readNowCount());
+                    return dto;
+                })
                 .collect(Collectors.toList()), HttpStatus.OK);
     }
 

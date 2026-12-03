@@ -142,6 +142,20 @@ public class LibraryFacade implements FindBookUseCase, SaveBookUseCase, DeleteBo
     }
 
     @Override
+    public Map<Integer, SeriesProgress> findSeriesProgress(String userName) {
+        AppUser user = userFacade.findUserByUsername(userName);
+        Map<Integer, Map<ReadingStatus, Long>> userCounts = userBookService.countBooksBySeriesAndStatus(user.getId());
+        Map<Integer, SeriesProgress> result = new java.util.HashMap<>();
+        bookService.countBooksBySeries().forEach((seriesId, bookCount) -> {
+            Map<ReadingStatus, Long> counts = userCounts.getOrDefault(seriesId, Map.of());
+            result.put(seriesId, new SeriesProgress(bookCount,
+                    Math.min(bookCount, counts.getOrDefault(ReadingStatus.READ, 0L)),
+                    counts.getOrDefault(ReadingStatus.READ_NOW, 0L)));
+        });
+        return result;
+    }
+
+    @Override
     public Map<Integer, ReadingStatus> findShelfStatusesForBooks(String userName, Collection<Integer> bookIds) {
         if (bookIds == null || bookIds.isEmpty()) {
             return Map.of();

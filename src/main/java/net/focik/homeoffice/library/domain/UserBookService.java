@@ -60,6 +60,10 @@ class UserBookService {
         return result;
     }
 
+    public Map<Integer, Map<ReadingStatus, Long>> countBooksBySeriesAndStatus(Long idUser) {
+        return userBookRepository.countBooksBySeriesAndStatus(idUser);
+    }
+
     public UserBook addUserBook(UserBook userBook) {
         if (ACTIVE_READING_STATUSES.contains(userBook.getReadingStatus())) {
             assertNoActiveDuplicate(userBook.getBook(), userBook.getUser().getId(), null);

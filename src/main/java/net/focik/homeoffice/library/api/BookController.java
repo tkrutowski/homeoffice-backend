@@ -229,6 +229,7 @@ public class BookController {
                 .peek(dto -> log.debug("Mapped found book {}", dto))
                 .toList();
         log.info("Found {} books in series with id: {}", existedBooks.size(), id);
+        fillShelfStatuses(existedBooks);
         return new ResponseEntity<>(existedBooks.stream()
                 .sorted(Comparator.comparing(BookApiDto::getBookInSeriesNo))
                 .collect(Collectors.toList()), HttpStatus.OK);

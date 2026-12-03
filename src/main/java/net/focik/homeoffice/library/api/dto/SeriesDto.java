@@ -20,4 +20,8 @@ public class SeriesDto {
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime checkDate;
     private Boolean hasNewBooks;
+    /** Tylko w {@code GET /series}: książki cyklu w katalogu i postęp zalogowanego użytkownika (liczone po książkach). */
+    private Long bookCount;
+    private Long readCount;
+    private Long readNowCount;
 }

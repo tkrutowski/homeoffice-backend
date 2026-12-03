@@ -169,6 +169,10 @@ public class BookService {
         );
     }
 
+    public Map<Integer, Long> countBooksBySeries() {
+        return bookRepository.countBooksBySeries();
+    }
+
     public Map<Author, Long> getStatistics(List<Author> allAuthors) {
         Map<Author, Long> statistics = new HashMap<>();
         for (Author author : allAuthors) {

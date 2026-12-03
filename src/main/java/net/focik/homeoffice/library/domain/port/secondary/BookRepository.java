@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Component
@@ -32,6 +33,9 @@ public interface BookRepository {
     );
 
     Optional<Book> findById(Integer id);
+
+    /** Id cyklu → liczba książek tego cyklu w katalogu (cykle bez książek pominięte). */
+    Map<Integer, Long> countBooksBySeries();
 
     List<Book> findAllByTitle(String title);
 

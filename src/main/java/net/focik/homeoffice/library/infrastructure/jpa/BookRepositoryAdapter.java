@@ -125,4 +125,10 @@ public class BookRepositoryAdapter implements BookRepository {
     public Long countBooksByCategoryId(Integer categoryId) {
         return bookDtoRepository.countBooksByCategoryId(categoryId);
     }
+
+    @Override
+    public Map<Integer, Long> countBooksBySeries() {
+        return bookDtoRepository.countBooksGroupedBySeries().stream()
+                .collect(Collectors.toMap(row -> (Integer) row[0], row -> (Long) row[1]));
+    }
 }
