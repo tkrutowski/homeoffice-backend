@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.CrudRepository;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 
 interface UserBookDtoRepository extends CrudRepository<UserBookDbDto, Integer> {
@@ -31,6 +32,17 @@ interface UserBookDtoRepository extends CrudRepository<UserBookDbDto, Integer> {
     List<UserBookDbDto> findAllByUser_IdAndBook_Series_TitleContainingIgnoreCase(Long userId, String seriesTitle);
 
     List<UserBookDbDto> findAllByBookstore_Id(Integer idBookstore);
+
+    /** Same pary (id książki, status) - bez ładowania encji książek; do znacznika „na półce” na liście katalogu. */
+    @Query("SELECT ub.book.id AS bookId, ub.readingStatus AS readingStatus FROM UserBookDbDto ub " +
+            "WHERE ub.user.id = :userId AND ub.book.id IN :bookIds")
+    List<BookReadingStatusView> findReadingStatusesByUserIdAndBookIds(Long userId, Collection<Integer> bookIds);
+
+    interface BookReadingStatusView {
+        Integer getBookId();
+
+        ReadingStatus getReadingStatus();
+    }
 
     @Query("SELECT DISTINCT ub FROM UserBookDbDto ub JOIN ub.book.authors a WHERE ub.user.id = :userId AND (LOWER(a.lastName) LIKE LOWER(CONCAT('%', :authorName, '%')) OR LOWER(a.firstName) LIKE LOWER(CONCAT('%', :authorName, '%')))")
     List<UserBookDbDto> findAllByUserIdAndAuthorName(Long userId, String authorName);

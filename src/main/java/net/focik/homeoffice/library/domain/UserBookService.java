@@ -27,6 +27,13 @@ class UserBookService {
     private static final Set<ReadingStatus> ACTIVE_READING_STATUSES =
             EnumSet.of(ReadingStatus.NOT_READ, ReadingStatus.READ_NOW);
 
+    /**
+     * Kolejność ważności statusów przy wyborze jednego statusu książki na liście katalogu,
+     * gdy użytkownik ma kilka jej pozycji (np. przeczytany e-book i audiobook w poczekalni).
+     */
+    private static final List<ReadingStatus> SHELF_STATUS_PRIORITY =
+            List.of(ReadingStatus.READ_NOW, ReadingStatus.NOT_READ, ReadingStatus.READ);
+
     private final UserBookRepository userBookRepository;
 
     public List<UserBook> findUserBooksForBookId(Integer idBook, Integer idUser) {
@@ -34,6 +41,23 @@ class UserBookService {
         return allByBook.stream()
                 .filter(userBook -> idUser.equals(userBook.getUser().getId().intValue()))
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * Najważniejszy status pozycji użytkownika dla każdej z podanych książek
+     * (Czytam > Poczekalnia > Przeczytana). Książek bez pozycji na półce nie ma w mapie.
+     */
+    public Map<Integer, ReadingStatus> findShelfStatuses(Long idUser, Collection<Integer> bookIds) {
+        if (bookIds == null || bookIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Integer, ReadingStatus> result = new HashMap<>();
+        userBookRepository.findReadingStatusesByUserAndBooks(idUser, bookIds).forEach((bookId, statuses) ->
+                SHELF_STATUS_PRIORITY.stream()
+                        .filter(statuses::contains)
+                        .findFirst()
+                        .ifPresent(status -> result.put(bookId, status)));
+        return result;
     }
 
     public UserBook addUserBook(UserBook userBook) {

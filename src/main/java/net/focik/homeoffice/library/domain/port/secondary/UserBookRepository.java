@@ -6,7 +6,9 @@ import net.focik.homeoffice.library.domain.model.UserBook;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Component
@@ -41,5 +43,8 @@ public interface UserBookRepository {
     Long countReadBooksByUserIdAndBookstoreId(Long id, Integer bookstoreId);
 
     Optional<UserBook> findById(Integer id);
+
+    /** Statusy pozycji użytkownika dla podanych książek: id książki → statusy wszystkich jej pozycji (książek bez pozycji brak w mapie). */
+    Map<Integer, List<ReadingStatus>> findReadingStatusesByUserAndBooks(Long idUser, Collection<Integer> bookIds);
 
 }

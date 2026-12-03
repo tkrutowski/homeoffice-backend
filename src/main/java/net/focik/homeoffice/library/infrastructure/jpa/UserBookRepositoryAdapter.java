@@ -10,7 +10,9 @@ import net.focik.homeoffice.library.infrastructure.mapper.JpaUserBookMapper;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -127,5 +129,15 @@ public class UserBookRepositoryAdapter implements UserBookRepository {
     @Override
     public Long countReadBooksByUserIdAndBookstoreId(Long id, Integer bookstoreId) {
         return userBookDtoRepository.countReadBooksByUserIdAndBookstoreId(id, bookstoreId);
+    }
+
+    @Override
+    public Map<Integer, List<ReadingStatus>> findReadingStatusesByUserAndBooks(Long idUser, Collection<Integer> bookIds) {
+        return userBookDtoRepository.findReadingStatusesByUserIdAndBookIds(idUser, bookIds)
+                .stream()
+                .filter(view -> view.getReadingStatus() != null)
+                .collect(Collectors.groupingBy(UserBookDtoRepository.BookReadingStatusView::getBookId,
+                        Collectors.mapping(UserBookDtoRepository.BookReadingStatusView::getReadingStatus,
+                                Collectors.toList())));
     }
 }

@@ -17,6 +17,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -138,6 +139,15 @@ public class LibraryFacade implements FindBookUseCase, SaveBookUseCase, DeleteBo
     public List<UserBook> findUserBooksForBookId(Integer idBook, String userName) {
         AppUser user = userFacade.findUserByUsername(userName);
         return userBookService.findUserBooksForBookId(idBook, Math.toIntExact(user.getId()));
+    }
+
+    @Override
+    public Map<Integer, ReadingStatus> findShelfStatusesForBooks(String userName, Collection<Integer> bookIds) {
+        if (bookIds == null || bookIds.isEmpty()) {
+            return Map.of();
+        }
+        AppUser user = userFacade.findUserByUsername(userName);
+        return userBookService.findShelfStatuses(user.getId(), bookIds);
     }
 
     @Override

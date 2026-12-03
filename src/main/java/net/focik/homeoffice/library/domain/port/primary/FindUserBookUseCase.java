@@ -5,11 +5,15 @@ import net.focik.homeoffice.library.domain.model.Bookstore;
 import net.focik.homeoffice.library.domain.model.ReadingStatus;
 import net.focik.homeoffice.library.domain.model.UserBook;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
 public interface FindUserBookUseCase {
     List<UserBook> findUserBooksForBookId(Integer idBook, String userName);
+
+    /** Najważniejszy status na półce użytkownika dla każdej z książek (Czytam > Poczekalnia > Przeczytana); książek spoza półki brak w mapie. */
+    Map<Integer, ReadingStatus> findShelfStatusesForBooks(String userName, Collection<Integer> bookIds);
     List<UserBook> findUserBooksByUser(String userName);
 
     UserBook findUserBook(Integer idUserBook);

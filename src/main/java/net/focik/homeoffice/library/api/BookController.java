@@ -13,7 +13,9 @@ import net.focik.homeoffice.library.api.mapper.AudiobookAvailabilityMapper;
 import net.focik.homeoffice.library.domain.model.Book;
 import net.focik.homeoffice.library.domain.port.primary.DeleteBookUseCase;
 import net.focik.homeoffice.library.domain.port.primary.FindAudiobookAvailabilityUseCase;
+import net.focik.homeoffice.library.domain.model.ReadingStatus;
 import net.focik.homeoffice.library.domain.port.primary.FindBookUseCase;
+import net.focik.homeoffice.library.domain.port.primary.FindUserBookUseCase;
 import net.focik.homeoffice.library.domain.port.primary.SaveBookUseCase;
 import net.focik.homeoffice.library.domain.port.primary.SearchBookUseCase;
 import net.focik.homeoffice.utils.UserHelper;
@@ -29,6 +31,8 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -39,6 +43,7 @@ public class BookController {
 
     private final SaveBookUseCase saveBookUseCase;
     private final FindBookUseCase findBookUseCase;
+    private final FindUserBookUseCase findUserBookUseCase;
     private final DeleteBookUseCase deleteBookUseCase;
     private final ModelMapper mapper;
     private final ApiBookMapper bookMapper;
@@ -188,6 +193,7 @@ public class BookController {
         Page<Book> booksPage = findBookUseCase.findBooksPageableWithFilters(page, size, sortField, sortDirection, globalFilter, title, author, category, series);
 
         Page<BookApiDto> dtoPage = booksPage.map(bookMapper::toDto);
+        fillShelfStatuses(dtoPage.getContent());
 
         log.debug("Found {} books on page {} of {}",
                 dtoPage.getNumberOfElements(),
@@ -195,6 +201,22 @@ public class BookController {
                 dtoPage.getTotalPages());
 
         return ResponseEntity.ok(dtoPage);
+    }
+
+    /** Jedno zapytanie o statusy na półce dla całej strony (zamiast {@code /userbook/check} per książka). */
+    private void fillShelfStatuses(List<BookApiDto> books) {
+        List<Integer> bookIds = books.stream()
+                .filter(Objects::nonNull)
+                .map(BookApiDto::getId)
+                .filter(Objects::nonNull)
+                .toList();
+        if (bookIds.isEmpty()) {
+            return;
+        }
+        Map<Integer, ReadingStatus> statuses = findUserBookUseCase.findShelfStatusesForBooks(UserHelper.getUserName(), bookIds);
+        books.stream()
+                .filter(Objects::nonNull)
+                .forEach(book -> book.setShelfStatus(statuses.get(book.getId())));
     }
 
     @GetMapping("/series/{id}")
