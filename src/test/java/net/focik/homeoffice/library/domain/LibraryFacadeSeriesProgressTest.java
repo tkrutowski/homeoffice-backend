@@ -29,12 +29,13 @@ class LibraryFacadeSeriesProgressTest {
     @Mock private AuthorService authorService;
     @Mock private CategoryService categoryService;
     @Mock private AudiobookAvailabilityService audiobookAvailabilityService;
+    @Mock private SeriesNewVolumesService seriesNewVolumesService;
 
     @Test
     @DisplayName("łączy liczbę książek w katalogu z przeczytanymi i czytanymi; cykl bez pozycji ma zera")
     void combinesCatalogAndShelfCounts() {
         LibraryFacade facade = new LibraryFacade(userFacade, bookService, scraperService, seriesService, userBookService,
-                bookstoreService, authorService, categoryService, audiobookAvailabilityService);
+                bookstoreService, authorService, categoryService, audiobookAvailabilityService, seriesNewVolumesService);
         AppUser user = mock(AppUser.class);
         when(user.getId()).thenReturn(7L);
         when(userFacade.findUserByUsername("tomek")).thenReturn(user);

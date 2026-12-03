@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -43,6 +44,7 @@ public class LibraryFacade implements FindBookUseCase, SaveBookUseCase, DeleteBo
     private final AuthorService authorService;
     private final CategoryService categoryService;
     private final AudiobookAvailabilityService audiobookAvailabilityService;
+    private final SeriesNewVolumesService seriesNewVolumesService;
 
     @Override
     public Book findBook(Integer idBook) {
@@ -72,19 +74,85 @@ public class LibraryFacade implements FindBookUseCase, SaveBookUseCase, DeleteBo
 
     @Override
     public List<Book> findNewBooksInSeriesByUrl(Integer idSeries, String urlSeries) {
-        Series series = seriesService.findSeries(idSeries);
-        log.debug("Trying to find new books in series {} with URL: {}", series.getTitle(), urlSeries);
-        String existingTitles = bookService.findAllBooksInSeries(series).stream()
-                .map(Book::getTitle)
-                .collect(Collectors.joining(";"));
-        log.debug("Found existing books in series with titles {}", existingTitles);
-        List<Book> booksInSeries = scraperService.findBooksInSeries(urlSeries, existingTitles);
-        log.debug("Found new books in series with titles {}", booksInSeries.stream().map(Book::getTitle).collect(Collectors.joining(";")));
+        return checkSeriesSource(seriesService.findSeries(idSeries), urlSeries).stream()
+                .map(ScrapedVolume::book)
+                .toList();
+    }
 
-        series.setCheckDate(LocalDateTime.now());
-        series.setHasNewBooks(!booksInSeries.isEmpty());
-        seriesService.saveSeries(series);
-        return booksInSeries;
+    @Override
+    public List<SeriesNewVolume> checkNewVolumes(Integer idSeries, String url) {
+        Series series = seriesService.findSeries(idSeries);
+        List<String> urls = url != null && !url.isBlank() ? List.of(url.trim()) : supportedSeriesUrls(series);
+        for (String sourceUrl : urls) {
+            checkSeriesSource(series, sourceUrl);
+        }
+        return seriesNewVolumesService.findVisible(idSeries);
+    }
+
+    @Override
+    public List<SeriesNewVolume> findNewVolumes(Integer idSeries) {
+        return seriesNewVolumesService.findVisible(idSeries);
+    }
+
+    @Override
+    public void dismissNewVolume(Integer idSeries, Long volumeId) {
+        if (seriesNewVolumesService.dismiss(idSeries, volumeId)) {
+            refreshNewBooksFlag(idSeries);
+        }
+    }
+
+    /**
+     * Jedno źródło cyklu: tomy spoza katalogu trafiają do {@code library_series_new_volumes} (wyniki źródeł
+     * się sumują), znacznik „nowe” = czy zostały nieukryte tomy, data sprawdzenia = teraz.
+     */
+    private List<ScrapedVolume> checkSeriesSource(Series series, String urlSeries) {
+        log.debug("Trying to find new books in series {} with URL: {}", series.getTitle(), urlSeries);
+        List<String> existingTitles = bookService.findAllBooksInSeries(series).stream()
+                .map(Book::getTitle)
+                .toList();
+        List<ScrapedVolume> found = scraperService.findVolumesInSeries(urlSeries, existingTitles);
+        log.debug("Found new books in series with titles {}",
+                found.stream().map(volume -> volume.book().getTitle()).collect(Collectors.joining(";")));
+        seriesNewVolumesService.replaceForSource(series.getId(), urlSeries, found);
+
+        Series fresh = seriesService.findSeries(series.getId());
+        fresh.setCheckDate(LocalDateTime.now());
+        fresh.setHasNewBooks(seriesNewVolumesService.hasVisible(series.getId()));
+        seriesService.saveSeries(fresh);
+        return found;
+    }
+
+    /** Adresy cyklu ({@code ;;}), z których umiemy czytać tomy bez AI: lubimyczytac, legimi, upolujebooka. */
+    static List<String> supportedSeriesUrls(Series series) {
+        List<String> supportedHosts = List.of(WebSite.LUBIMY_CZYTAC.getUrl(), WebSite.LEGIMI.getUrl(),
+                WebSite.UPOLUJ_EBOOKA.getUrl());
+        return Arrays.stream(Optional.ofNullable(series.getUrl()).orElse("").split(";;"))
+                .map(String::trim)
+                .filter(url -> !url.isEmpty())
+                .filter(url -> supportedHosts.stream().anyMatch(url::contains))
+                .distinct()
+                .toList();
+    }
+
+    /** Znacznik „nowe” cyklu zgodny z zapamiętanymi tomami (zapis tylko przy zmianie). */
+    private void refreshNewBooksFlag(Integer idSeries) {
+        Series series = seriesService.findSeries(idSeries);
+        boolean hasNew = seriesNewVolumesService.hasVisible(idSeries);
+        if (!Objects.equals(series.getHasNewBooks(), hasNew)) {
+            series.setHasNewBooks(hasNew);
+            seriesService.saveSeries(series);
+        }
+    }
+
+    /** Książka w katalogu = jej tom przestaje być „nowy” (cykl o id 2 to pusty wpis „bez cyklu”). */
+    private void onBookSavedInCatalog(Book book) {
+        if (book == null || book.getSeries() == null || book.getSeries().getId() == null
+                || book.getSeries().getId() == 2) {
+            return;
+        }
+        if (seriesNewVolumesService.removeMatching(book.getSeries().getId(), book.getTitle())) {
+            refreshNewBooksFlag(book.getSeries().getId());
+        }
     }
 
     @Override
@@ -105,7 +173,9 @@ public class LibraryFacade implements FindBookUseCase, SaveBookUseCase, DeleteBo
         if (Objects.nonNull(book.getSeries())) {
             book.setSeries(seriesService.validSeries(book.getSeries()));
         }
-        return bookService.addBook(book);
+        Book saved = bookService.addBook(book);
+        onBookSavedInCatalog(saved);
+        return saved;
     }
 
     @Override
@@ -117,7 +187,9 @@ public class LibraryFacade implements FindBookUseCase, SaveBookUseCase, DeleteBo
     @Override
     @AuditLog(action = AuditAction.UPDATE, entityType = "Book")
     public Book updateBook(Book book) {
-        return bookService.updateBook(book);
+        Book saved = bookService.updateBook(book);
+        onBookSavedInCatalog(saved);
+        return saved;
     }
 
     @Override
@@ -259,11 +331,8 @@ public class LibraryFacade implements FindBookUseCase, SaveBookUseCase, DeleteBo
     @Override
     @AuditLog(action = AuditAction.UPDATE, entityType = "UserBook")
     public UserBook updateUserBook(UserBook userBook) {
-        UserBook updatedUserBook = userBookService.updateUserBook(userBook);
-        if (updatedUserBook.getReadingStatus().equals(ReadingStatus.READ) && Objects.nonNull(updatedUserBook.getBook().getSeries())) {
-            seriesService.updateSeries(updatedUserBook.getBook().getSeries(), false);
-        }
-        return updatedUserBook;
+        // Znacznik „nowe” cyklu dotyczy tomów spoza katalogu - czytanie go nie zmienia (wcześniej je gasiło).
+        return userBookService.updateUserBook(userBook);
     }
 
     @Override
@@ -336,36 +405,36 @@ public class LibraryFacade implements FindBookUseCase, SaveBookUseCase, DeleteBo
         return categoryService.addCategory(category);
     }
 
+    /**
+     * Co tydzień sprawdza wszystkie cykle (także te ze znacznikiem „nowe” - mogły wyjść kolejne tomy), tylko
+     * obsługiwane źródła (bez AI). Cykle startują co 3 minuty, żeby nie zasypać serwisów żądaniami.
+     */
     @Scheduled(cron = "${scheduler.cron}") // Uruchamia metodę co piątek o 8 rano
     public void findNewBooksInSeriesScheduler() {
         log.info("Scheduled book finder started on {}", LocalDateTime.now());
         List<Series> seriesToProcess = seriesService.getAllSeries().stream()
-                .filter(series -> !series.getHasNewBooks())
+                .filter(series -> !supportedSeriesUrls(series).isEmpty())
                 .toList();
 
         log.info("Series to process: {}", seriesToProcess.size());
         try (ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor()) {
             for (int i = 0; i < seriesToProcess.size(); i++) {
-                Optional<String[]> urlsOptional = Optional.ofNullable(seriesToProcess.get(i).getUrl())
-                        .map(s -> s.split(";;"));
-                if (urlsOptional.isPresent()) {
-                    int finalI = i;
-                    scheduler.schedule(() -> scheduleUrlsProcessing(seriesToProcess.get(finalI).getId(), List.of(urlsOptional.get())), finalI * 3L, TimeUnit.MINUTES);
-                }
+                Series series = seriesToProcess.get(i);
+                scheduler.schedule(() -> scheduleUrlsProcessing(series), i * 3L, TimeUnit.MINUTES);
             }
         } catch (Exception e) {
             log.error(e.getMessage());
         }
     }
 
-    private void scheduleUrlsProcessing(Integer seriesId, List<String> urls) {
-        try {
-            for (final String url : urls) {
+    private void scheduleUrlsProcessing(Series series) {
+        for (final String url : supportedSeriesUrls(series)) {
+            try {
                 log.info("SCHEDULE Processing url: {}", url);
-                findNewBooksInSeriesByUrl(seriesId, url);
+                checkSeriesSource(series, url);
+            } catch (Exception e) {
+                log.error("SCHEDULE series {} url {} failed: {}", series.getId(), url, e.getMessage());
             }
-        } catch (Exception e) {
-            log.error(e.getMessage());
         }
     }
 
@@ -378,6 +447,10 @@ public class LibraryFacade implements FindBookUseCase, SaveBookUseCase, DeleteBo
     @Override
     @AuditLog(action = AuditAction.UPDATE, entityType = "Series")
     public Series updateSeries(Series series) {
+        // Datę sprawdzenia i znacznik „nowe” ustawia tylko sprawdzanie źródeł - formularz nadpisałby je starym stanem.
+        Series stored = seriesService.findSeries(series.getId());
+        series.setCheckDate(stored.getCheckDate());
+        series.setHasNewBooks(stored.getHasNewBooks());
         return seriesService.updateSeries(series);
     }
 
@@ -402,6 +475,7 @@ public class LibraryFacade implements FindBookUseCase, SaveBookUseCase, DeleteBo
                     "Najpierw usuń lub przenieś książki z tej serii.");
         }
         seriesService.deleteSeries(idSeries);
+        seriesNewVolumesService.deleteAllForSeries(idSeries);
     }
 
     @Override

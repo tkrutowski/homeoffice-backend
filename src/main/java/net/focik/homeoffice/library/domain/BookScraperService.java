@@ -11,12 +11,13 @@ import net.focik.homeoffice.library.domain.scraper.*;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
-import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -54,13 +55,17 @@ class BookScraperService {
         else return new AiScrapper(aiScraperPort);
     }
 
-    public List<Book> findBooksInSeries(String url, String existingTitles) {
+    /**
+     * Tomy ze strony cyklu w źródle, których tytułów nie ma wśród {@code existingTitles} (porównanie całych
+     * znormalizowanych tytułów - wcześniej szukaliśmy fragmentu w sklejonym napisie i krótkie tytuły ginęły).
+     */
+    public List<ScrapedVolume> findVolumesInSeries(String url, Collection<String> existingTitles) {
         log.debug("Trying to find books in series by url {}", url);
         Scraper scraper  = getScraperFromUrl(url);
         List<String> booksFromUrl = scraper.findBooksFromUrl(url);
-        String normalizedExisting = normalizeForComparison(existingTitles);
+        Set<String> existing = existingTitles.stream().map(TitleNormalizer::normalize).collect(Collectors.toSet());
 
-        List<Book> newBooks = new ArrayList<>();
+        List<ScrapedVolume> newBooks = new ArrayList<>();
         for (int i = 0; i < booksFromUrl.size(); i++) {
             if (i > 0 && !pauseBetweenRequests()) {
                 break;
@@ -69,11 +74,10 @@ class BookScraperService {
             if (book == null) {
                 continue;
             }
-            String normalizedTitle = normalizeForComparison(book.getTitle());
-            if (normalizedExisting.contains(normalizedTitle)) {
-                log.debug("Filtered out duplicate title: '{}' | existing: '{}'", book.getTitle(), existingTitles);
+            if (existing.contains(TitleNormalizer.normalize(book.getTitle()))) {
+                log.debug("Filtered out existing title: '{}'", book.getTitle());
             } else {
-                newBooks.add(book);
+                newBooks.add(new ScrapedVolume(booksFromUrl.get(i), book));
             }
         }
         return newBooks;
@@ -195,26 +199,5 @@ class BookScraperService {
         authorDto.setLastName(authorDto.getLastName() + "-" + author.substring(i + 1).trim());
         log.debug("Got author {}", authorDto);
         return authorDto;
-    }
-
-    private String normalizeForComparison(String text) {
-        if (text == null || text.isEmpty()) {
-            return "";
-        }
-        String normalized = Normalizer.normalize(text.toLowerCase(), Normalizer.Form.NFC);
-        normalized = normalized.replace("’", "'")
-                .replace("‘", "'")
-                .replace("´", "'")
-                .replace("`", "'")
-                .replace("”", "\"")
-                .replace("“", "\"")
-                .replace("„", "\"")
-                .replace("‟", "\"")
-                .replace("–", "-")
-                .replace("—", "-")
-                .replace("−", "-")
-                .replaceAll("\\s+", " ")
-                .trim();
-        return normalized;
     }
 }

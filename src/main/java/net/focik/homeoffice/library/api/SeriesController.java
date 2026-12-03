@@ -3,7 +3,9 @@ package net.focik.homeoffice.library.api;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.focik.homeoffice.library.api.dto.SeriesDto;
+import net.focik.homeoffice.library.api.dto.SeriesNewVolumeDto;
 import net.focik.homeoffice.library.domain.model.Series;
+import net.focik.homeoffice.library.domain.model.SeriesNewVolume;
 import net.focik.homeoffice.library.domain.model.SeriesProgress;
 import net.focik.homeoffice.library.domain.port.primary.DeleteSeriesUseCase;
 import net.focik.homeoffice.library.domain.port.primary.FindSeriesUseCase;
@@ -120,5 +122,45 @@ public class SeriesController {
         log.info("Request to delete series with id: {}", id);
         deleteSeriesUseCase.deleteSeries(id);
         log.info("Series deleted successfully with id: {}", id);
+    }
+
+    /** Zapamiętane tomy cyklu spoza katalogu (bez ukrytych). */
+    @GetMapping("/{id}/new-volumes")
+    @PreAuthorize("hasAnyAuthority('LIBRARY_READ_ALL','LIBRARY_READ') or hasRole('ROLE_ADMIN')")
+    ResponseEntity<List<SeriesNewVolumeDto>> getNewVolumes(@PathVariable Integer id) {
+        return ResponseEntity.ok(toDtos(findSeriesUseCase.findNewVolumes(id)));
+    }
+
+    /** Sprawdza źródło {@code url} albo (bez parametru) wszystkie obsługiwane źródła cyklu; zwraca nowe tomy. */
+    @PostMapping("/{id}/new-volumes/check")
+    @PreAuthorize("hasAnyAuthority('LIBRARY_WRITE_ALL','LIBRARY_WRITE') or hasRole('ROLE_ADMIN')")
+    ResponseEntity<List<SeriesNewVolumeDto>> checkNewVolumes(@PathVariable Integer id,
+                                                             @RequestParam(name = "url", required = false) String url) {
+        log.info("Request to check new volumes of series {} (url: {})", id, url);
+        return ResponseEntity.ok(toDtos(saveSeriesUseCase.checkNewVolumes(id, url)));
+    }
+
+    /** Ukrywa nowy tom (np. inne wydanie) - przestaje liczyć się do znacznika „nowe”. */
+    @DeleteMapping("/{id}/new-volumes/{volumeId}")
+    @PreAuthorize("hasAnyAuthority('LIBRARY_WRITE_ALL','LIBRARY_WRITE') or hasRole('ROLE_ADMIN')")
+    ResponseEntity<Void> dismissNewVolume(@PathVariable Integer id, @PathVariable Long volumeId) {
+        log.info("Request to dismiss new volume {} of series {}", volumeId, id);
+        saveSeriesUseCase.dismissNewVolume(id, volumeId);
+        return ResponseEntity.noContent().build();
+    }
+
+    private static List<SeriesNewVolumeDto> toDtos(List<SeriesNewVolume> volumes) {
+        return volumes.stream()
+                .map(volume -> SeriesNewVolumeDto.builder()
+                        .id(volume.getId())
+                        .source(volume.getSource())
+                        .url(volume.getUrl())
+                        .title(volume.getTitle())
+                        .bookInSeriesNo(volume.getBookInSeriesNo())
+                        .cover(volume.getCover())
+                        .authors(volume.getAuthors())
+                        .foundAt(volume.getFoundAt())
+                        .build())
+                .toList();
     }
 }

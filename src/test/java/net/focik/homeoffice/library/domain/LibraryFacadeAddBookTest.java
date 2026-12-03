@@ -41,13 +41,15 @@ class LibraryFacadeAddBookTest {
     private CategoryService categoryService;
     @Mock
     private AudiobookAvailabilityService audiobookAvailabilityService;
+    @Mock
+    private SeriesNewVolumesService seriesNewVolumesService;
 
     private LibraryFacade facade;
 
     @BeforeEach
     void setUp() {
         facade = new LibraryFacade(userFacade, bookService, scraperService, seriesService, userBookService,
-                bookstoreService, authorService, categoryService, audiobookAvailabilityService);
+                bookstoreService, authorService, categoryService, audiobookAvailabilityService, seriesNewVolumesService);
         when(categoryService.validCategories(Set.of())).thenReturn(Set.of());
         when(authorService.validAuthors(Set.of())).thenReturn(Set.of());
     }
