@@ -59,5 +59,8 @@ public class AppUserRepositoryAdapter implements IAppUserRepository {
     @Override
     public void deleteUser(Long id) {
         userDtoRepository.deleteById(id);
+        //flush od razu - naruszenie klucza obcego (dane uzytkownika w modulach) ma wyjsc tutaj, a nie
+        //dopiero przy commicie transakcji, zeby UserServiceImpl mogl je zamienic na czytelny blad
+        userDtoRepository.flush();
     }
 }

@@ -85,6 +85,33 @@ Endpoint publiczny (`cors.public-url`). Format błędu jak w reszcie API — `Ht
 ```
 (`reason` i `message` są dla tych dwóch błędów identyczne — handler przekazuje ten sam tekst w oba pola).
 
+### `POST /api/v1/user/{id}/password-setup-link` (ROLE_ADMIN)
+
+Link do ustawienia hasła wysyłany przez administratora (np. nowemu użytkownikowi albo komuś, kto
+nie pamięta hasła i nie ma dostępu do formularza). Ten sam token i ta sama strona resetu
+(`POST /api/v1/auth/reset-password`), ale:
+
+- konta zakłada wyłącznie administrator, więc są dwa warianty, wybierane po `lastLoginDate`
+  (ustawiają je logowanie hasłem, przez Google i kluczem dostępu):
+  - **zaproszenie** - użytkownik jeszcze nigdy się nie logował: mail „Witaj w HomeOffice”,
+    login, podpowiedź o „Zaloguj się przez Google” (konto Google o tym samym e-mailu loguje
+    bez ustawiania hasła), token ważny **72 godziny**,
+  - **nowe hasło** - konto już używane: mail „Ustaw nowe hasło”, token ważny **24 godziny**,
+    dotychczasowe hasło działa, dopóki link nie zostanie użyty,
+- bez anty-spamu 2 minut; ten sam szablon `password-reset.html`, teksty przekazywane jako
+  zmienne (`title`, `intro`, `loginName`, `buttonText`, `expiryText`, `securityNote`),
+- poprzednie aktywne tokeny użytkownika są unieważniane, jak przy zwykłym resecie.
+
+| Sytuacja | HTTP | `message` |
+|---|---|---|
+| Sukces | 200 | `"Wysłano link do ustawienia hasła."` |
+| Brak użytkownika | 404 | `"No user found by id: …"` |
+| Użytkownik bez adresu e-mail | 400 | `"Użytkownik nie ma adresu e-mail - uzupełnij go przed wysłaniem linku."` |
+
+Zastępuje dla administratora `PUT /api/v1/user/changepass/{id}`, które wymaga starego hasła.
+Konto założone przez `POST /api/v1/user` bez hasła dostaje losowe - użytkownik ustawia własne tym
+linkiem. `POST /api/v1/user?sendInvitation=true` wysyła zaproszenie od razu po założeniu konta.
+
 ## Model danych
 
 Tabela `password_reset_tokens` (`db/migration/V8__add_password_reset_tokens.sql`):

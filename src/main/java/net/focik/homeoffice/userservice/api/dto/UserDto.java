@@ -26,5 +26,8 @@ public class UserDto {
     private boolean notLocked;
     private Integer idEmployee;
     private String avatarUrl;
+    //tylko w liscie administratora (GET /api/v1/user) - inne endpointy zostawiaja null
+    private Boolean googleLinked;
+    private Integer passkeyCount;
 
 }

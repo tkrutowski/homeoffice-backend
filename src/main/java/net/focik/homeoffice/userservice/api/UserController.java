@@ -20,6 +20,9 @@ import org.modelmapper.ModelMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.web.webauthn.api.PublicKeyCredentialUserEntity;
+import org.springframework.security.web.webauthn.management.PublicKeyCredentialUserEntityRepository;
+import org.springframework.security.web.webauthn.management.UserCredentialRepository;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -43,6 +46,9 @@ public class UserController extends ExceptionHandling {
     private final IChangePasswordUseCase changePasswordUseCase;
     private final AuditService auditService;
     private final ActivityFormatter activityFormatter;
+    private final RequestPasswordResetUseCase requestPasswordResetUseCase;
+    private final PublicKeyCredentialUserEntityRepository webAuthnUserEntityRepository;
+    private final UserCredentialRepository webAuthnUserCredentialRepository;
 
     @GetMapping("/me")
     public ResponseEntity<UserDto> getMyProfile() {
@@ -108,16 +114,22 @@ public class UserController extends ExceptionHandling {
             log.info("Found {} users", allUsers.size());
         }
         List<UserDto> userDtos = allUsers.stream()
-                .map(user -> mapper.map(user, UserDto.class))
+                .map(this::toAdminDto)
                 .toList();
         return new ResponseEntity<>(userDtos, HttpStatus.OK);
     }
 
     @PostMapping
     @PreAuthorize("hasAuthority('ROLE_ADMIN')")
-    public ResponseEntity<AppUser> register(@RequestBody AppUser user) throws UserNotFoundException, UserAlreadyExistsException, EmailAlreadyExistsException {
+    public ResponseEntity<AppUser> register(@RequestBody AppUser user,
+                                            //konta zaklada tylko administrator - zaproszenie (link do ustawienia hasla) od razu
+                                            @RequestParam(defaultValue = "false") boolean sendInvitation)
+            throws UserNotFoundException, UserAlreadyExistsException, EmailAlreadyExistsException {
         AppUser newUser = addNewUserUseCase.addNewUser(user.getFirstName(), user.getLastName(), user.getUsername(), user.getPassword(),
                 user.getEmail(), user.isEnabled(), user.isNotLocked());
+        if (sendInvitation) {
+            requestPasswordResetUseCase.sendPasswordSetupLink(newUser.getId());
+        }
         return new ResponseEntity<>(newUser, CREATED);
     }
 
@@ -151,11 +163,29 @@ public class UserController extends ExceptionHandling {
     }
 
 
+    //link do ustawienia hasla (mail) - zamiast PUT /changepass/{id}, ktory wymaga starego hasla
+    @PostMapping("/{id}/password-setup-link")
+    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
+    public ResponseEntity<HttpResponse> sendPasswordSetupLink(@PathVariable Long id) {
+        requestPasswordResetUseCase.sendPasswordSetupLink(id);
+        return response(HttpStatus.OK, "Wysłano link do ustawienia hasła.");
+    }
+
     @DeleteMapping("/delete/{id}")
     @PreAuthorize("hasAuthority('ROLE_ADMIN')")
     public ResponseEntity<HttpResponse> deleteUser(@PathVariable Long id) {
         deleteUserUseCase.deleteUserById(id);
         return response(HttpStatus.NO_CONTENT, "Użytkownik usunięty.");
+    }
+
+    /** Wpis listy administratora: + logowanie przez Google i liczba kluczy dostępu (WebAuthn). */
+    private UserDto toAdminDto(AppUser user) {
+        UserDto dto = mapper.map(user, UserDto.class);
+        dto.setGoogleLinked(user.getGoogleSub() != null && !user.getGoogleSub().isBlank());
+        PublicKeyCredentialUserEntity entity = webAuthnUserEntityRepository.findByUsername(user.getUsername());
+        //brak wpisu w user_entities = uzytkownik nigdy nie zarejestrowal klucza
+        dto.setPasskeyCount(entity == null ? 0 : webAuthnUserCredentialRepository.findByUserId(entity.getId()).size());
+        return dto;
     }
 
     private ResponseEntity<HttpResponse> response(HttpStatus status, String message) {

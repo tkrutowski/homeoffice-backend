@@ -5,11 +5,13 @@ import lombok.extern.slf4j.Slf4j;
 import net.focik.homeoffice.emailservice.domain.EmailNotificationPort;
 import net.focik.homeoffice.emailservice.domain.EmailRequest;
 import net.focik.homeoffice.userservice.domain.exceptions.InvalidPasswordResetTokenException;
+import net.focik.homeoffice.userservice.domain.exceptions.UserNotFoundException;
 import net.focik.homeoffice.userservice.domain.exceptions.WeakPasswordException;
 import net.focik.homeoffice.userservice.domain.port.primary.RequestPasswordResetUseCase;
 import net.focik.homeoffice.userservice.domain.port.primary.ResetPasswordUseCase;
 import net.focik.homeoffice.userservice.domain.port.secondary.IAppUserRepository;
 import net.focik.homeoffice.userservice.domain.port.secondary.IPasswordResetTokenRepository;
+import net.focik.homeoffice.utils.exceptions.ObjectNotValidException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -22,6 +24,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.Year;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +42,11 @@ import static net.focik.homeoffice.userservice.domain.security.constant.UserCons
 public class PasswordResetFacade implements RequestPasswordResetUseCase, ResetPasswordUseCase {
 
     private static final Duration TOKEN_TTL = Duration.ofMinutes(30);
+    //link od administratora: konta zaklada tylko administrator, wiec dla kogos, kto jeszcze nigdy
+    //sie nie logowal, to zaproszenie (bywa otwierane po kilku dniach); dla istniejacego konta -
+    //wymuszona zmiana hasla. 30 minut jak przy "zapomnialem hasla" to w obu przypadkach za malo.
+    private static final Duration INVITATION_TOKEN_TTL = Duration.ofHours(72);
+    private static final Duration SETUP_TOKEN_TTL = Duration.ofHours(24);
     //anty-spam bez pelnego rate limitera: nie generuj kolejnego tokena, jesli poprzedni
     //powstal chwile temu
     private static final Duration MIN_INTERVAL_BETWEEN_REQUESTS = Duration.ofMinutes(2);
@@ -70,6 +78,49 @@ public class PasswordResetFacade implements RequestPasswordResetUseCase, ResetPa
             return;
         }
 
+        String rawToken = issueToken(user, activeTokens, TOKEN_TTL);
+        sendResetEmail(user, rawToken);
+        log.info("Password reset email queued for user id: {}", user.getId());
+    }
+
+    @Override
+    public void sendPasswordSetupLink(Long userId) {
+        AppUser user = userRepository.findUserById(userId);
+        if (user == null) {
+            throw new UserNotFoundException(NO_USER_FOUND_BY_ID + userId);
+        }
+        if (user.getEmail() == null || user.getEmail().isBlank()) {
+            throw new ObjectNotValidException("Użytkownik nie ma adresu e-mail - uzupełnij go przed wysłaniem linku.");
+        }
+
+        boolean invitation = user.getLastLoginDate() == null;
+        Duration ttl = invitation ? INVITATION_TOKEN_TTL : SETUP_TOKEN_TTL;
+        String rawToken = issueToken(user, tokenRepository.findActiveTokensByUserId(user.getId()), ttl);
+
+        if (invitation) {
+            sendEmail(user, rawToken, "Zaproszenie do HomeOffice", Map.of(
+                    "title", "Witaj w HomeOffice",
+                    "intro", "Administrator założył Ci konto w HomeOffice. Ustaw hasło, aby się zalogować:",
+                    "loginName", user.getUsername(),
+                    "buttonText", "Ustaw hasło",
+                    "expiryText", ttl.toHours() + " godziny",
+                    "securityNote", "Jeśli to adres konta Google, możesz też od razu wybrać „Zaloguj się przez Google” na stronie logowania. Jeśli nie spodziewałeś/aś się tej wiadomości, zignoruj ją."
+            ));
+        } else {
+            sendEmail(user, rawToken, "Ustaw nowe hasło - HomeOffice", Map.of(
+                    "title", "Ustaw nowe hasło",
+                    "intro", "Administrator HomeOffice wysłał Ci link do ustawienia nowego hasła. Kliknij poniższy przycisk:",
+                    "loginName", user.getUsername(),
+                    "buttonText", "Ustaw nowe hasło",
+                    "expiryText", ttl.toHours() + " godziny",
+                    "securityNote", "Dopóki nie użyjesz linku, dotychczasowe hasło działa bez zmian. Jeśli nie spodziewałeś/aś się tej wiadomości, zignoruj ją."
+            ));
+        }
+        log.info("Password setup link ({}) queued for user id: {}", invitation ? "invitation" : "reset", user.getId());
+    }
+
+    /** Unieważnia aktywne tokeny użytkownika i zapisuje nowy (hash) - zwraca token jawny do linku. */
+    private String issueToken(AppUser user, List<PasswordResetToken> activeTokens, Duration ttl) {
         LocalDateTime now = LocalDateTime.now();
         activeTokens.forEach(t -> t.setUsedAt(now));
         activeTokens.forEach(tokenRepository::save);
@@ -78,12 +129,10 @@ public class PasswordResetFacade implements RequestPasswordResetUseCase, ResetPa
         PasswordResetToken token = PasswordResetToken.builder()
                 .userId(user.getId())
                 .tokenHash(hash(rawToken))
-                .expiresAt(now.plus(TOKEN_TTL))
+                .expiresAt(now.plus(ttl))
                 .build();
         tokenRepository.save(token);
-
-        sendResetEmail(user, rawToken);
-        log.info("Password reset email queued for user id: {}", user.getId());
+        return rawToken;
     }
 
     @Override
@@ -111,22 +160,27 @@ public class PasswordResetFacade implements RequestPasswordResetUseCase, ResetPa
     }
 
     private void sendResetEmail(AppUser user, String rawToken) {
+        sendEmail(user, rawToken, "Reset hasła - HomeOffice", Map.of(
+                "title", "Reset hasła",
+                "intro", "Otrzymaliśmy prośbę o zresetowanie hasła do Twojego konta. Kliknij poniższy przycisk, aby ustawić nowe hasło:",
+                "buttonText", "Ustaw nowe hasło",
+                "expiryText", TOKEN_TTL.toMinutes() + " minut",
+                "securityNote", "Jeśli to nie Ty prosiłeś/aś o reset hasła, zignoruj tę wiadomość - Twoje hasło pozostanie bez zmian."
+        ));
+    }
+
+    /** Jeden szablon (`password-reset.html`) dla resetu i linku od administratora - różnią się tylko teksty. */
+    private void sendEmail(AppUser user, String rawToken, String subject, Map<String, Object> texts) {
         String resetLink = frontendUrl + "?token=" + rawToken;
         String displayName = user.getFirstName() != null && !user.getFirstName().isBlank()
                 ? user.getFirstName() : user.getUsername();
 
-        EmailRequest emailRequest = new EmailRequest(
-                user.getEmail(),
-                "Reset hasła - HomeOffice",
-                "password-reset.html",
-                Map.of(
-                        "userName", displayName,
-                        "resetLink", resetLink,
-                        "expiryMinutes", TOKEN_TTL.toMinutes(),
-                        "currentYear", Year.now().getValue()
-                )
-        );
-        emailNotificationPort.sendTemplatedEmail(emailRequest);
+        Map<String, Object> variables = new HashMap<>(texts);
+        variables.put("userName", displayName);
+        variables.put("resetLink", resetLink);
+        variables.put("currentYear", Year.now().getValue());
+
+        emailNotificationPort.sendTemplatedEmail(new EmailRequest(user.getEmail(), subject, "password-reset.html", variables));
     }
 
     private String generateRawToken() {

@@ -9,11 +9,15 @@ import net.focik.homeoffice.userservice.domain.exceptions.UserNotFoundException;
 import net.focik.homeoffice.userservice.domain.exceptions.WeakPasswordException;
 import net.focik.homeoffice.userservice.domain.port.primary.IUserService;
 import net.focik.homeoffice.userservice.domain.port.secondary.IAppUserRepository;
+import net.focik.homeoffice.utils.exceptions.ObjectCanNotBeDeletedException;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import jakarta.transaction.Transactional;
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.Date;
 import java.util.List;
 
@@ -36,7 +40,9 @@ public class UserServiceImpl implements IUserService {
                               boolean isNotLocked) throws UserNotFoundException, UserAlreadyExistsException, EmailAlreadyExistsException {
         validateNewUsernameAndEmail(0L, username, email);
         AppUser user = new AppUser();
-        String encodedPassword = encodePassword(password);
+        //bez hasla (konto zakladane przez administratora) - losowe, uzytkownik ustawia wlasne przez
+        //link z POST /api/v1/user/{id}/password-setup-link
+        String encodedPassword = encodePassword(password == null || password.isBlank() ? randomPassword() : password);
         user.setFirstName(firstName);
         user.setLastName(lastName);
         user.setUsername(username);
@@ -69,7 +75,13 @@ public class UserServiceImpl implements IUserService {
 
     @Override
     public void deleteUser(Long id) {
-        userRepository.deleteUser(id);
+        try {
+            userRepository.deleteUser(id);
+        } catch (DataIntegrityViolationException e) {
+            //dane uzytkownika w modulach (finanse, biblioteka, ...) trzymaja klucz obcy do users
+            throw new ObjectCanNotBeDeletedException(
+                    "Użytkownik ma zapisane dane (np. w finansach lub bibliotece) - wyłącz konto zamiast je usuwać.");
+        }
     }
 
     @Override
@@ -171,6 +183,12 @@ public class UserServiceImpl implements IUserService {
             }
             return null;
         }
+    }
+
+    private String randomPassword() {
+        byte[] bytes = new byte[24];
+        new SecureRandom().nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     private String encodePassword(String password) {
