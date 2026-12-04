@@ -5,6 +5,7 @@ import net.focik.homeoffice.utils.exceptions.ObjectAlreadyExistException;
 
 public class AuthorAlreadyExistException extends ObjectAlreadyExistException {
     public AuthorAlreadyExistException(Author author) {
-        super("Author already exists: " + author.toString());
+        super(("Taki autor już jest: " + (author.getFirstName() == null ? "" : author.getFirstName()) + " "
+                + author.getLastName()).replaceAll("\\s+", " ").trim());
     }
 }

@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import net.focik.homeoffice.library.domain.exception.AuthorAlreadyExistException;
 import net.focik.homeoffice.library.domain.exception.AuthorCanNotBeDeletedException;
 import net.focik.homeoffice.library.domain.exception.AuthorNotFoundException;
+import net.focik.homeoffice.library.domain.exception.AuthorNotValidException;
 import net.focik.homeoffice.library.domain.model.Author;
 import net.focik.homeoffice.library.domain.port.secondary.AuthorRepository;
 import net.focik.homeoffice.library.domain.port.secondary.BookRepository;
@@ -27,12 +28,14 @@ class AuthorService {
     private final AuthorRepository authorRepository;
     private final BookRepository bookRepository;
 
+    /**
+     * Nowy autor: nazwisko wymagane, imię opcjonalne (pseudonimy, nazwy zbiorowe), spacje uporządkowane.
+     * Duplikat (to samo imię i nazwisko bez względu na wielkość liter, polskie znaki i spacje) jest odrzucany.
+     */
     public Author addAuthor(Author author) {
-        Optional<Author> optionalAuthor = authorRepository.findByFirstNameAndLastName(author.getFirstName(), author.getLastName());
-        if (optionalAuthor.isPresent()) {
-            throw new AuthorAlreadyExistException(author);
-        }
-        return authorRepository.add(author);
+        Author clean = cleaned(author, null);
+        assertNoDuplicate(clean, null);
+        return authorRepository.add(clean);
     }
 
     public List<Author> findAllAuthors() {
@@ -52,11 +55,9 @@ class AuthorService {
         Author existingAuthor = authorRepository.findById(author.getId())
                 .orElseThrow(() -> new AuthorNotFoundException(author.getId()));
 
-        Author updatedAuthor = Author.builder()
-                .id(existingAuthor.getId())
-                .firstName(author.getFirstName())
-                .lastName(author.getLastName())
-                .build();
+        Author updatedAuthor = cleaned(author, existingAuthor.getId());
+        // zmiana nazwy na już istniejącego autora dałaby dwa identyczne wpisy
+        assertNoDuplicate(updatedAuthor, existingAuthor.getId());
 
         return authorRepository.update(updatedAuthor)
                 .orElseThrow(() -> new AuthorNotFoundException(author.getId()));
@@ -81,6 +82,38 @@ class AuthorService {
             pageable = PageRequest.of(page, size, Sort.by(direction, sortField));
         }
         return authorRepository.findAuthorsWithFilters(globalFilter, pageable);
+    }
+
+    private static Author cleaned(Author author, Integer id) {
+        String lastName = squeeze(author.getLastName());
+        if (lastName.isEmpty()) {
+            throw new AuthorNotValidException("Podaj nazwisko autora.");
+        }
+        return Author.builder()
+                .id(id == null ? author.getId() : id)
+                .firstName(squeeze(author.getFirstName()))
+                .lastName(lastName)
+                .build();
+    }
+
+    private static String squeeze(String text) {
+        return text == null ? "" : text.trim().replaceAll("\\s+", " ");
+    }
+
+    private static String nameKey(Author author) {
+        return SearchText.normalize(squeeze(author.getFirstName()) + " " + squeeze(author.getLastName()));
+    }
+
+    /** Porównanie z wszystkimi autorami (kilkaset wierszy) - baza porównuje dokładnie, a „Mroz” = „Mróz”. */
+    private void assertNoDuplicate(Author author, Integer ignoredId) {
+        String key = nameKey(author);
+        boolean exists = authorRepository.findAll().stream()
+                .filter(other -> ignoredId == null || !ignoredId.equals(other.getId()))
+                .anyMatch(other -> nameKey(other).equals(key));
+        if (exists) {
+            log.warn("Author '{}' rejected - already exists", key);
+            throw new AuthorAlreadyExistException(author);
+        }
     }
 
     public Set<Author> validAuthors(Set<Author> authors) {
