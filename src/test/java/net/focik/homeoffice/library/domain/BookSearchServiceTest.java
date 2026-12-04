@@ -11,6 +11,7 @@ import net.focik.homeoffice.library.domain.model.EditionType;
 import net.focik.homeoffice.library.domain.model.OwnershipStatus;
 import net.focik.homeoffice.library.domain.port.primary.SearchSeriesUseCase;
 import net.focik.homeoffice.library.domain.port.secondary.BookQueryExtractorPort;
+import net.focik.homeoffice.library.domain.port.secondary.BookRepository;
 import net.focik.homeoffice.library.domain.port.secondary.BookSearchPort;
 import org.junit.jupiter.api.Test;
 
@@ -68,8 +69,13 @@ class BookSearchServiceTest {
         };
     }
 
+    /** Pusty katalog - żaden kandydat nie dostaje bookId. */
+    private static CatalogBookMatcher noCatalog() {
+        return new CatalogBookMatcher(org.mockito.Mockito.mock(BookRepository.class));
+    }
+
     private static BookSearchService newService(List<BookSearchPort> ports, BookQueryExtractorPort extractor) {
-        return new BookSearchService(ports, extractor, unusedSeriesUseCase());
+        return new BookSearchService(ports, extractor, unusedSeriesUseCase(), noCatalog());
     }
 
     private static BookSearchService service(BookSearchPort... ports) {
@@ -337,7 +343,7 @@ class BookSearchServiceTest {
     // --- intencje dotyczące cyklu ---
 
     private static BookSearchService seriesService(BookQuery query, SearchSeriesUseCase seriesUseCase) {
-        return new BookSearchService(List.of(failingPort()), new FakeExtractor(query), seriesUseCase);
+        return new BookSearchService(List.of(failingPort()), new FakeExtractor(query), seriesUseCase, noCatalog());
     }
 
     @Test
@@ -374,7 +380,7 @@ class BookSearchServiceTest {
     void findBookIntentNeverCallsSeriesUseCase() {
         BookQuery query = new BookQuery("Rodzinny interes", "Chmielarz", null, null);
         BookSearchService service = new BookSearchService(
-                List.of(port("a", List.of(CHMIELARZ))), new FakeExtractor(query), unusedSeriesUseCase());
+                List.of(port("a", List.of(CHMIELARZ))), new FakeExtractor(query), unusedSeriesUseCase(), noCatalog());
 
         BookTextSearchResult found = service.searchBooksByText("znajdź rodzinny interes chmielarz", USER);
 

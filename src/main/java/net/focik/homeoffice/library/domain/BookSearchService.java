@@ -35,6 +35,7 @@ class BookSearchService implements SearchBookUseCase {
     private final List<BookSearchPort> searchPorts;
     private final BookQueryExtractorPort queryExtractor;
     private final SearchSeriesUseCase searchSeriesUseCase;
+    private final CatalogBookMatcher catalogBookMatcher;
 
     @Override
     public BookTextSearchResult searchBooksByText(String text, String userName) {
@@ -72,11 +73,13 @@ class BookSearchService implements SearchBookUseCase {
         if (!query.hasTitle()) {
             // „znajdź książki autora X”: bez tytułu, ale z autorem - lista jego książek, bez „pewnego” wyboru
             String author = query.author() == null ? "" : query.author().trim();
-            return new BookTextSearchResult(query, author.isEmpty() ? List.of() : searchBooksByAuthor(author));
+            return new BookTextSearchResult(query,
+                    author.isEmpty() ? List.of() : catalogBookMatcher.markInCatalog(searchBooksByAuthor(author)));
         }
         String title = query.title().trim();
         String author = query.author() == null ? "" : query.author().trim();
-        List<BookSearchResult> candidates = searchBooks(title, author);
+        // oznaczenie „już w katalogu” przed wyborem pewnego - bestMatch to ten sam obiekt co na liście
+        List<BookSearchResult> candidates = catalogBookMatcher.markInCatalog(searchBooks(title, author));
         return new BookTextSearchResult(query, candidates, findBestMatch(candidates, title, author));
     }
 

@@ -7,5 +7,6 @@ public record BookSearchResultDto(
         String url,
         String source,
         String series,
-        String bookInSeriesNo) {
+        String bookInSeriesNo,
+        Integer bookId) {
 }

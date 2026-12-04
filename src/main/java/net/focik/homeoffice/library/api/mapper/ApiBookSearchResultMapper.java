@@ -20,7 +20,8 @@ public class ApiBookSearchResultMapper {
                 result.url(),
                 result.source(),
                 result.series(),
-                result.bookInSeriesNo());
+                result.bookInSeriesNo(),
+                result.bookId());
     }
 
     public BookTextSearchResponseDto toDto(BookTextSearchResult result) {

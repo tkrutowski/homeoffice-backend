@@ -3,6 +3,7 @@ package net.focik.homeoffice.library.domain;
 import net.focik.homeoffice.library.domain.model.BookSearchResult;
 import net.focik.homeoffice.library.domain.port.primary.SearchSeriesUseCase;
 import net.focik.homeoffice.library.domain.port.secondary.BookQueryExtractorPort;
+import net.focik.homeoffice.library.domain.port.secondary.BookRepository;
 import net.focik.homeoffice.library.domain.port.secondary.BookSearchPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,7 +39,7 @@ class BookSearchServiceAuthorTest {
             }
         };
         BookSearchService service = new BookSearchService(List.of(port), mock(BookQueryExtractorPort.class),
-                mock(SearchSeriesUseCase.class));
+                mock(SearchSeriesUseCase.class), new CatalogBookMatcher(mock(BookRepository.class)));
 
         assertThat(service.searchBooksByAuthor("Remigiusz Mróz"))
                 .extracting(BookSearchResult::title)
