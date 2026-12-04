@@ -33,6 +33,8 @@ interface UserBookDtoRepository extends CrudRepository<UserBookDbDto, Integer> {
 
     List<UserBookDbDto> findAllByBookstore_Id(Integer idBookstore);
 
+    List<UserBookDbDto> findAllByUser_IdAndBookstore_Id(Long idUser, Integer idBookstore);
+
     /** Same pary (id książki, status) - bez ładowania encji książek; do znacznika „na półce” na liście katalogu. */
     @Query("SELECT ub.book.id AS bookId, ub.readingStatus AS readingStatus FROM UserBookDbDto ub " +
             "WHERE ub.user.id = :userId AND ub.book.id IN :bookIds")
@@ -48,6 +50,11 @@ interface UserBookDtoRepository extends CrudRepository<UserBookDbDto, Integer> {
     @Query("SELECT a.id, ub.readingStatus, COUNT(DISTINCT ub.book.id) FROM UserBookDbDto ub JOIN ub.book.authors a " +
             "WHERE ub.user.id = :userId GROUP BY a.id, ub.readingStatus")
     List<Object[]> countBooksByAuthorAndStatus(Long userId);
+
+    /** Pozycje użytkownika wg księgarni i statusu: [id księgarni, status, liczba pozycji]. */
+    @Query("SELECT ub.bookstore.id, ub.readingStatus, COUNT(ub) FROM UserBookDbDto ub " +
+            "WHERE ub.user.id = :userId AND ub.bookstore IS NOT NULL GROUP BY ub.bookstore.id, ub.readingStatus")
+    List<Object[]> countByBookstoreAndStatus(Long userId);
 
     interface BookReadingStatusView {
         Integer getBookId();

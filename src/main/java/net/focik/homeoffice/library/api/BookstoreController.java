@@ -4,9 +4,11 @@ import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.focik.homeoffice.library.api.dto.BookstoreDto;
 import net.focik.homeoffice.library.domain.model.Bookstore;
+import net.focik.homeoffice.library.domain.model.BookstoreUsage;
 import net.focik.homeoffice.library.domain.port.primary.DeleteBookstoreUseCase;
 import net.focik.homeoffice.library.domain.port.primary.FindBookstoreUseCase;
 import net.focik.homeoffice.library.domain.port.primary.SaveBookstoreUseCase;
+import net.focik.homeoffice.utils.UserHelper;
 import org.modelmapper.ModelMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +16,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -34,13 +37,18 @@ public class BookstoreController {
         List<Bookstore> allBookstores = findBookstoreUseCase.findAllBookstores();
         if (allBookstores.isEmpty()) {
             log.warn("No bookstores found");
-            return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+            return ResponseEntity.ok(List.of());
         }
         log.info("Found {} bookstores", allBookstores.size());
+        Map<Integer, BookstoreUsage> usage = findBookstoreUseCase.findBookstoreUsage(UserHelper.getUserName());
         return new ResponseEntity<>(allBookstores.stream()
-                .peek(bookstore -> log.debug("Found bookstore {}", bookstore))
-                .map(bookstore -> mapper.map(bookstore, BookstoreDto.class))
-                .peek(dto -> log.debug("Mapped found bookstore {}", dto))
+                .map(bookstore -> {
+                    BookstoreDto dto = mapper.map(bookstore, BookstoreDto.class);
+                    BookstoreUsage u = usage.getOrDefault(bookstore.getId(), BookstoreUsage.EMPTY);
+                    dto.setReadCount(u.readCount());
+                    dto.setShelfCount(u.shelfCount());
+                    return dto;
+                })
                 .collect(Collectors.toList()), HttpStatus.OK);
     }
 
@@ -76,7 +84,8 @@ public class BookstoreController {
         return new ResponseEntity<>(dto, HttpStatus.OK);
     }
 
-    @PutMapping("/id")
+    // "" = adres używany przez frontend; "/id" zostaje dla zgodności (dawniej jedyna, a frontend wysyłał PUT bez "/id")
+    @PutMapping({"", "/id"})
     @PreAuthorize("hasAnyAuthority('LIBRARY_WRITE_ALL','LIBRARY_WRITE')or hasRole('ROLE_ADMIN')")
     public ResponseEntity<BookstoreDto> editBookstore(@RequestBody BookstoreDto bookstoreDto) {
         log.info("Request to edit a bookstore received with data: {}", bookstoreDto);

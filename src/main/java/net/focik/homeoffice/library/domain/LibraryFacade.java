@@ -214,6 +214,12 @@ public class LibraryFacade implements FindBookUseCase, SaveBookUseCase, DeleteBo
     }
 
     @Override
+    public Map<Integer, BookstoreUsage> findBookstoreUsage(String userName) {
+        AppUser user = userFacade.findUserByUsername(userName);
+        return userBookService.findBookstoreUsage(user.getId());
+    }
+
+    @Override
     public Map<Integer, AuthorProgress> findAuthorProgress(String userName) {
         AppUser user = userFacade.findUserByUsername(userName);
         Map<Integer, Map<ReadingStatus, Long>> userCounts = userBookService.countBooksByAuthorAndStatus(user.getId());
@@ -280,6 +286,12 @@ public class LibraryFacade implements FindBookUseCase, SaveBookUseCase, DeleteBo
     }
 
     @Override
+    public List<UserBook> findUserBooksByBookstore(String userName, Integer idBookstore) {
+        AppUser user = userFacade.findUserByUsername(userName);
+        return userBookService.findUserBooksByBookstore(user.getId(), idBookstore);
+    }
+
+    @Override
     public List<UserBook> findUserBooksInSeries(String userName, Integer idSeries) {
         AppUser user = userFacade.findUserByUsername(userName);
         Series series = seriesService.findSeries(idSeries);
@@ -324,13 +336,8 @@ public class LibraryFacade implements FindBookUseCase, SaveBookUseCase, DeleteBo
     @Override
     @AuditLog(action = AuditAction.DELETE, entityType = "Bookstore")
     public void deleteBookstore(Integer idBookstore) {
-        Bookstore bookstore = Optional.ofNullable(bookstoreService.findBookstore(idBookstore)).orElseThrow(() -> new BookstoreNotFoundException(Long.valueOf(idBookstore)));
-        List<UserBook> booksInSeries = userBookService.findUserBooksByBookstore(idBookstore);
-        if (!booksInSeries.isEmpty()) {
-            throw new IllegalStateException("Nie można usunąć księgarnii '" + bookstore.getName() +
-                    "', ponieważ istnieje " + booksInSeries.size() + " powiązanych książek. " +
-                    "Najpierw usuń lub przenieś książki z tej księgarnii.");
-        }
+        // BookstoreService odrzuca księgarnię z pozycjami na półce (BookstoreCanNotBeDeletedException → 4xx
+        // z komunikatem); wcześniej fasada rzucała tu IllegalStateException, które kończyło się błędem 500.
         bookstoreService.deleteBookstore(idBookstore);
     }
 

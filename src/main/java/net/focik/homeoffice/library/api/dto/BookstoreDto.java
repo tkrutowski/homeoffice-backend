@@ -13,4 +13,7 @@ public class BookstoreDto {
     private Integer id;
     private String name;
     private String url;
+    /** Tylko w {@code GET /bookstore}: moje pozycje z tej księgarni - przeczytane i czekające na półce. */
+    private Long readCount;
+    private Long shelfCount;
 }

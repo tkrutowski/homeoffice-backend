@@ -32,6 +32,8 @@ public interface UserBookRepository {
 
     List<UserBook> findAllByBookstore(Integer idBookstore);
 
+    List<UserBook> findAllByUserAndBookstore(Long idUser, Integer idBookstore);
+
     List<UserBook> findAllByUserAndReadStatusAndYear(Long idUser, ReadingStatus readingStatus, LocalDate startDate, LocalDate stopDate);
 
     List<UserBook> findAllByUserAndAuthor(Long id, String query);
@@ -46,6 +48,9 @@ public interface UserBookRepository {
 
     /** Statusy pozycji użytkownika dla podanych książek: id książki → statusy wszystkich jej pozycji (książek bez pozycji brak w mapie). */
     Map<Integer, List<ReadingStatus>> findReadingStatusesByUserAndBooks(Long idUser, Collection<Integer> bookIds);
+
+    /** Id księgarni → status → liczba pozycji użytkownika z tej księgarni w tym statusie. */
+    Map<Integer, Map<ReadingStatus, Long>> countByBookstoreAndStatus(Long idUser);
 
     /** Id autora → status → liczba różnych książek użytkownika tego autora w tym statusie. */
     Map<Integer, Map<ReadingStatus, Long>> countBooksByAuthorAndStatus(Long idUser);

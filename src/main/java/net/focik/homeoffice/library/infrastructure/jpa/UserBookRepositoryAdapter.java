@@ -162,4 +162,23 @@ public class UserBookRepositoryAdapter implements UserBookRepository {
         }
         return result;
     }
+
+    @Override
+    public Map<Integer, Map<ReadingStatus, Long>> countByBookstoreAndStatus(Long idUser) {
+        Map<Integer, Map<ReadingStatus, Long>> result = new java.util.HashMap<>();
+        for (Object[] row : userBookDtoRepository.countByBookstoreAndStatus(idUser)) {
+            if (row[1] == null) continue;
+            result.computeIfAbsent((Integer) row[0], id -> new java.util.EnumMap<>(ReadingStatus.class))
+                    .put((ReadingStatus) row[1], (Long) row[2]);
+        }
+        return result;
+    }
+
+    @Override
+    public List<UserBook> findAllByUserAndBookstore(Long idUser, Integer idBookstore) {
+        return userBookDtoRepository.findAllByUser_IdAndBookstore_Id(idUser, idBookstore)
+                .stream()
+                .map(mapper::toDomain)
+                .collect(Collectors.toList());
+    }
 }

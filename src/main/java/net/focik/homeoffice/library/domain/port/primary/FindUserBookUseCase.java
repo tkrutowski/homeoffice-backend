@@ -25,6 +25,9 @@ public interface FindUserBookUseCase {
     /** Pozycje użytkownika z dokładnie tego cyklu (po id cyklu, nie po fragmencie nazwy). */
     List<UserBook> findUserBooksInSeries(String userName, Integer idSeries);
 
+    /** Pozycje użytkownika kupione / wypożyczone w danej księgarni. */
+    List<UserBook> findUserBooksByBookstore(String userName, Integer idBookstore);
+
     List<UserBook> findBookByUserAndReadStatusAndYear(String userName, ReadingStatus readingStatus, int year);
 
     List<BookStatisticDto> getStatistics(String userName);

@@ -82,6 +82,17 @@ public class UserBookController {
                 .collect(Collectors.toList()), HttpStatus.OK);
     }
 
+    /** Moje pozycje z danej księgarni (pusta lista = 200 []). */
+    @GetMapping("/bookstore/{idBookstore}")
+    @PreAuthorize("hasAnyAuthority('LIBRARY_READ_ALL','LIBRARY_READ') or hasRole('ROLE_ADMIN')")
+    ResponseEntity<List<UserBookApiDto>> getUserBooksByBookstore(@PathVariable Integer idBookstore) {
+        String userName = UserHelper.getUserName();
+        log.info("Request to get user books from bookstore {} for user: {}", idBookstore, userName);
+        return ResponseEntity.ok(findUserBookUseCase.findUserBooksByBookstore(userName, idBookstore).stream()
+                .map(userBookMapper::toDto)
+                .toList());
+    }
+
     @GetMapping("/search")
     @PreAuthorize("hasAnyAuthority('LIBRARY_READ_ALL','LIBRARY_READ') or hasRole('ROLE_ADMIN')")
     ResponseEntity<List<UserBookApiDto>> findUserBooksByQuery(@RequestParam(name = "query") String query) {

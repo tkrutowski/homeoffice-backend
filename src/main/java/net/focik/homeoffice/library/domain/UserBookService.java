@@ -60,6 +60,15 @@ class UserBookService {
         return result;
     }
 
+    /** Id księgarni → przeczytane i czekające (NOT_READ + READ_NOW) pozycje użytkownika. */
+    public Map<Integer, BookstoreUsage> findBookstoreUsage(Long idUser) {
+        Map<Integer, BookstoreUsage> result = new HashMap<>();
+        userBookRepository.countByBookstoreAndStatus(idUser).forEach((bookstoreId, counts) -> result.put(bookstoreId,
+                new BookstoreUsage(counts.getOrDefault(ReadingStatus.READ, 0L),
+                        counts.getOrDefault(ReadingStatus.NOT_READ, 0L) + counts.getOrDefault(ReadingStatus.READ_NOW, 0L))));
+        return result;
+    }
+
     public Map<Integer, Map<ReadingStatus, Long>> countBooksByAuthorAndStatus(Long idUser) {
         return userBookRepository.countBooksByAuthorAndStatus(idUser);
     }
@@ -148,6 +157,10 @@ class UserBookService {
                 .flatMap(List::stream)
                 .distinct()
                 .collect(Collectors.toList());
+    }
+
+    public List<UserBook> findUserBooksByBookstore(Long idUser, Integer idBookstore) {
+        return userBookRepository.findAllByUserAndBookstore(idUser, idBookstore);
     }
 
     public List<UserBook> findUserBooksInSeries(Long idUser, Series series) {
