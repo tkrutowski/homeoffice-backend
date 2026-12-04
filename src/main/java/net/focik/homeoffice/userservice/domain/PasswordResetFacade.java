@@ -24,10 +24,12 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.Year;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static net.focik.homeoffice.userservice.domain.security.constant.UserConstant.*;
 
@@ -117,6 +119,13 @@ public class PasswordResetFacade implements RequestPasswordResetUseCase, ResetPa
             ));
         }
         log.info("Password setup link ({}) queued for user id: {}", invitation ? "invitation" : "reset", user.getId());
+    }
+
+    @Override
+    public Optional<PasswordResetToken> findLatestUnusedToken(Long userId) {
+        return tokenRepository.findActiveTokensByUserId(userId).stream()
+                .filter(t -> t.getCreatedAt() != null)
+                .max(Comparator.comparing(PasswordResetToken::getCreatedAt));
     }
 
     /** Unieważnia aktywne tokeny użytkownika i zapisuje nowy (hash) - zwraca token jawny do linku. */

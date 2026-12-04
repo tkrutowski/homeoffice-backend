@@ -5,6 +5,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.LocalDateTime;
 import java.util.Date;
 
 @NoArgsConstructor
@@ -29,5 +30,8 @@ public class UserDto {
     //tylko w liscie administratora (GET /api/v1/user) - inne endpointy zostawiaja null
     private Boolean googleLinked;
     private Integer passkeyCount;
+    //tylko dla kont bez logowania (zaproszonych): najnowszy nieuzyty link do ustawienia hasla
+    private LocalDateTime invitationSentAt;
+    private LocalDateTime invitationExpiresAt;
 
 }

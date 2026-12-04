@@ -185,6 +185,12 @@ public class UserController extends ExceptionHandling {
         PublicKeyCredentialUserEntity entity = webAuthnUserEntityRepository.findByUsername(user.getUsername());
         //brak wpisu w user_entities = uzytkownik nigdy nie zarejestrowal klucza
         dto.setPasskeyCount(entity == null ? 0 : webAuthnUserCredentialRepository.findByUserId(entity.getId()).size());
+        if (user.getLastLoginDate() == null) {
+            requestPasswordResetUseCase.findLatestUnusedToken(user.getId()).ifPresent(token -> {
+                dto.setInvitationSentAt(token.getCreatedAt());
+                dto.setInvitationExpiresAt(token.getExpiresAt());
+            });
+        }
         return dto;
     }
 
