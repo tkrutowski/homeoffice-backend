@@ -23,10 +23,7 @@ class CategoryService {
     private final BookRepository bookRepository;
 
     public Category addCategory(Category category) {
-        Optional<Category> optionalCategory = categoryRepository.findByName(category.getName());
-        if (optionalCategory.isPresent()) {
-            throw new CategoryAlreadyExistException(category);
-        }
+        assertNoDuplicate(category.getName(), null, category);
         return categoryRepository.add(category);
     }
 
@@ -35,9 +32,25 @@ class CategoryService {
         if (categoryById.isEmpty()) {
             throw new CategoryNotFoundException(id);
         }
+        assertNoDuplicate(categoryToEdit.getName(), id, categoryToEdit);
         categoryById.get().setName(categoryToEdit.getName());
 
         return categoryRepository.edit(categoryById.get()).get();
+    }
+
+    /**
+     * Porównanie z wszystkimi kategoriami (kilkadziesiąt wierszy) - baza porównuje dokładnie,
+     * a „fantastyka naukowa” = „Fantastyka  naukowa” = „Fantastyka naukowa”, „Kryminal” = „Kryminał”.
+     */
+    private void assertNoDuplicate(String name, Integer ignoredId, Category category) {
+        String key = SearchText.normalize(name);
+        boolean exists = categoryRepository.findAll().stream()
+                .filter(other -> ignoredId == null || !ignoredId.equals(other.getId()))
+                .anyMatch(other -> SearchText.normalize(other.getName()).equals(key));
+        if (exists) {
+            log.warn("Category '{}' rejected - already exists", key);
+            throw new CategoryAlreadyExistException(category);
+        }
     }
 
     public void deleteCategory(Integer id) {
