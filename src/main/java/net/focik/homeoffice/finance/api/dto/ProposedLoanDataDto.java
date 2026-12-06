@@ -34,5 +34,6 @@ public class ProposedLoanDataDto {
     private Integer numberOfInstallments;
     private Number installmentAmount;
     private Number loanCost;
+    private Boolean commissionFinanced;
     private String otherInfo;
 }

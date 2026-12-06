@@ -50,6 +50,7 @@ public class ApiLoanProposalMapper {
                 .numberOfInstallments(d.getNumberOfInstallments())
                 .installmentAmount(d.getInstallmentAmount())
                 .loanCost(d.getLoanCost())
+                .commissionFinanced(d.getCommissionFinanced())
                 .otherInfo(d.getOtherInfo())
                 .build();
     }

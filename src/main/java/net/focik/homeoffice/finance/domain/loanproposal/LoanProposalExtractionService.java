@@ -69,6 +69,7 @@ public class LoanProposalExtractionService {
                 .numberOfInstallments(result.getNumberOfInstallments())
                 .firstPaymentDate(parseDate(result.getFirstPaymentDate()))
                 .loanCost(parseAmount(result.getLoanCost()))
+                .commissionFinanced(result.getCommissionFinanced())
                 .otherInfo(result.getOtherInfo())
                 .build();
 

@@ -70,11 +70,12 @@ public class LoanClaudeExtractorAdapter implements LoanExtractorPort {
               "merchantName": "nazwa sklepu/przedmiot zakupu sfinansowanego kredytem (np. 'GLOBAL-E.SHELLY EU' z 'zamówienie w sklepie X') - CO zostało kupione, nie KTO sfinansował; null, jeśli e-mail nie dotyczy konkretnego zakupu (np. zwykły kredyt gotówkowy)",
               "loanNumber": "numer umowy/kredytu lub null",
               "accountNumber": "numer rachunku bankowego do przelewu (np. z sekcji o tradycyjnym przelewie), bez spacji, lub null",
-              "amount": "całkowita kwota kredytu",
+              "amount": "całkowita kwota kredytu (wypłacona kwota, BEZ prowizji doliczonej do kredytu)",
               "installmentAmount": "kwota raty miesięcznej lub null",
               "numberOfInstallments": liczba rat (int) lub null,
               "firstPaymentDate": "YYYY-MM-DD lub null",
               "loanCost": "prowizja/koszt kredytu lub null",
+              "commissionFinanced": true, jeśli prowizja jest doliczona do kwoty kredytu i spłacana w ratach (np. 'kredyt w wysokości X, przeznaczony na opłacenie prowizji'), false, jeśli płatna osobno, null, jeśli nie wiadomo,
               "otherInfo": "inne istotne informacje lub null"
             }
 
@@ -190,6 +191,7 @@ public class LoanClaudeExtractorAdapter implements LoanExtractorPort {
         properties.put("numberOfInstallments", Map.of("type", List.of("integer", "null")));
         properties.put("firstPaymentDate", Map.of("type", List.of("string", "null")));
         properties.put("loanCost", Map.of("type", List.of("string", "null")));
+        properties.put("commissionFinanced", Map.of("type", List.of("boolean", "null")));
         properties.put("otherInfo", Map.of("type", List.of("string", "null")));
 
         Map<String, Object> schema = new LinkedHashMap<>();
@@ -223,6 +225,7 @@ public class LoanClaudeExtractorAdapter implements LoanExtractorPort {
                 .numberOfInstallments(json.hasNonNull("numberOfInstallments") ? json.get("numberOfInstallments").asInt() : null)
                 .firstPaymentDate(textOrNull(json, "firstPaymentDate"))
                 .loanCost(textOrNull(json, "loanCost"))
+                .commissionFinanced(json.hasNonNull("commissionFinanced") ? json.get("commissionFinanced").asBoolean() : null)
                 .otherInfo(textOrNull(json, "otherInfo"))
                 .build();
     }

@@ -28,6 +28,8 @@ public class LoanDto {
     private Number installmentAmount;
     private PaymentStatus loanStatus;
     private Number loanCost;//prowizja itp
+    /** Prowizja doliczona do kredytu (w ratach) - inaczej zapłacona osobno. */
+    private boolean commissionFinanced;
     private String otherInfo;
     private String amountToPay;
     private List<LoanInstallmentDto> installmentList;

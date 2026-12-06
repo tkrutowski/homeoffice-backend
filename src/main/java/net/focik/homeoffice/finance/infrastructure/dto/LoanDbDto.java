@@ -40,4 +40,6 @@ public class LoanDbDto extends AuditableEntity {
     @Enumerated(EnumType.STRING)
     private PaymentStatus loanStatus;
     private BigDecimal loanCost;
+    /** Prowizja doliczona do kredytu (w ratach) - inaczej zapłacona osobno. */
+    private Boolean commissionFinanced;
 }

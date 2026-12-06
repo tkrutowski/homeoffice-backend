@@ -43,5 +43,7 @@ public class ProposedLoanData {
     private Integer numberOfInstallments;
     private BigDecimal installmentAmount;
     private BigDecimal loanCost;
+    /** Prowizja doliczona do kredytu (w ratach); null = nie wiadomo. */
+    private Boolean commissionFinanced;
     private String otherInfo;
 }

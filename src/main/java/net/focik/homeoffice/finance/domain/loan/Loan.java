@@ -35,6 +35,8 @@ public class Loan implements FinancialTransaction {
     private Money installmentAmount;
     private PaymentStatus loanStatus;
     private Money loanCost;//prowizja itp
+    /** Prowizja doliczona do kredytu (spłacana w ratach) - inaczej zapłacona osobno. */
+    private boolean commissionFinanced;
     private String otherInfo;
     private List<LoanInstallment> installments;
 

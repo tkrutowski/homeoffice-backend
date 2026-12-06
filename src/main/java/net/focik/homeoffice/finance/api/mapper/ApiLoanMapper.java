@@ -46,6 +46,7 @@ public class ApiLoanMapper {
                 .loanStatus(dto.getLoanStatus())
                 .otherInfo(dto.getOtherInfo())
                 .loanCost(Money.of(BigDecimal.valueOf(dto.getLoanCost().doubleValue()), "PLN"))
+                .commissionFinanced(dto.isCommissionFinanced())
                 .build();
     }
 
@@ -64,6 +65,7 @@ public class ApiLoanMapper {
                 .installmentAmount(l.getInstallmentAmount().getNumber().doubleValue())
                 .loanStatus(l.getLoanStatus())
                 .loanCost(l.getLoanCost().getNumber().doubleValue())
+                .commissionFinanced(l.isCommissionFinanced())
                 .otherInfo(l.getOtherInfo() == null ? "" : l.getOtherInfo())
                 .installmentList(l.getInstallments() != null ? l.getInstallments()
                         .stream().map(this::toDto).collect(Collectors.toList()) : new ArrayList<>())

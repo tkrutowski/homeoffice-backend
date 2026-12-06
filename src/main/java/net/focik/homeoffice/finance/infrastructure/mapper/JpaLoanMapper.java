@@ -36,6 +36,7 @@ public class JpaLoanMapper {
                 .otherInfo(loan.getOtherInfo())
                 .loanStatus(loan.getLoanStatus())
                 .loanCost(MoneyUtils.getBigDecimal(loan.getLoanCost().getNumber()))
+                .commissionFinanced(loan.isCommissionFinanced())
                 .build();
     }
 
@@ -60,6 +61,7 @@ public class JpaLoanMapper {
                 .installmentAmount(Money.of(dto.getInstallmentAmount(),"PLN"))
                 .loanStatus(dto.getLoanStatus())
                 .loanCost(Money.of(dto.getLoanCost(),"PLN"))
+                .commissionFinanced(Boolean.TRUE.equals(dto.getCommissionFinanced()))
                 .otherInfo(dto.getOtherInfo())
                 .build();
     }

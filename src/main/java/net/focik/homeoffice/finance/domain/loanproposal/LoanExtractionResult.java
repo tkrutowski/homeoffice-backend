@@ -40,5 +40,7 @@ public class LoanExtractionResult {
     private Integer numberOfInstallments;
     private String firstPaymentDate;
     private String loanCost;
+    /** Prowizja doliczona do kwoty kredytu (spłacana w ratach); null = nie wiadomo. */
+    private Boolean commissionFinanced;
     private String otherInfo;
 }
