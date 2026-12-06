@@ -2,6 +2,8 @@ package net.focik.homeoffice.finance.infrastructure.dto;
 
 import lombok.*;
 import net.focik.homeoffice.audit.AuditableEntity;
+import net.focik.homeoffice.finance.domain.loan.InterestRateType;
+import net.focik.homeoffice.finance.domain.loan.ScheduleSource;
 import net.focik.homeoffice.utils.share.PaymentStatus;
 
 import jakarta.persistence.*;
@@ -42,4 +44,13 @@ public class LoanDbDto extends AuditableEntity {
     private BigDecimal loanCost;
     /** Prowizja doliczona do kredytu (w ratach) - inaczej zapłacona osobno. */
     private Boolean commissionFinanced;
+    private BigDecimal interestRate;
+    @Enumerated(EnumType.STRING)
+    private InterestRateType interestRateType;
+    private BigDecimal rrso;
+    @DateTimeFormat(pattern = "yyyy-MM-dd")
+    private LocalDate disbursementDate;
+    private BigDecimal insuranceCost;
+    @Enumerated(EnumType.STRING)
+    private ScheduleSource scheduleSource;
 }

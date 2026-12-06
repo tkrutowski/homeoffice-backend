@@ -9,6 +9,7 @@ import net.focik.homeoffice.utils.share.PaymentType;
 import org.javamoney.moneta.Money;
 import org.springframework.format.annotation.DateTimeFormat;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -38,6 +39,17 @@ public class Loan implements FinancialTransaction {
     /** Prowizja doliczona do kredytu (spłacana w ratach) - inaczej zapłacona osobno. */
     private boolean commissionFinanced;
     private String otherInfo;
+    /** Oprocentowanie nominalne w procentach (np. 9.5), opcjonalne. */
+    private BigDecimal interestRate;
+    private InterestRateType interestRateType;
+    /** RRSO w procentach, opcjonalne. */
+    private BigDecimal rrso;
+    /** Data wypłaty kredytu (bywa późniejsza niż data umowy), opcjonalna. */
+    @DateTimeFormat(pattern = "yyyy-MM-dd")
+    private LocalDate disbursementDate;
+    /** Koszt ubezpieczenia kredytu, opcjonalny. */
+    private Money insuranceCost;
+    private ScheduleSource scheduleSource;
     private List<LoanInstallment> installments;
 
     public void addLoanInstallment(List<LoanInstallment> loanInstallments) {

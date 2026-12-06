@@ -2,6 +2,7 @@ package net.focik.homeoffice.utils.exceptions;
 
 import jakarta.persistence.NoResultException;
 import lombok.extern.slf4j.Slf4j;
+import net.focik.homeoffice.finance.domain.exception.LoanScheduleExtractionException;
 import net.focik.homeoffice.library.domain.exception.BookQueryExtractionException;
 import net.focik.homeoffice.userservice.domain.exceptions.*;
 import org.springframework.boot.webmvc.error.ErrorController;
@@ -83,6 +84,12 @@ public class ExceptionHandling implements ErrorController {
     @ExceptionHandler(BookQueryExtractionException.class)
     public ResponseEntity<HttpResponse> bookQueryExtractionException(BookQueryExtractionException exception) {
         log.error("Book query extraction failed: " + exception.getMessage(), exception);
+        return createHttpResponse(SERVICE_UNAVAILABLE, exception.getMessage(), exception.getMessage());
+    }
+
+    @ExceptionHandler(LoanScheduleExtractionException.class)
+    public ResponseEntity<HttpResponse> loanScheduleExtractionException(LoanScheduleExtractionException exception) {
+        log.error("Loan schedule extraction failed: " + exception.getMessage(), exception);
         return createHttpResponse(SERVICE_UNAVAILABLE, exception.getMessage(), exception.getMessage());
     }
 

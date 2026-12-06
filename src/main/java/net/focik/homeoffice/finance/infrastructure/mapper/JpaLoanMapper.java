@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import net.focik.homeoffice.finance.domain.bank.Bank;
 import net.focik.homeoffice.finance.domain.loan.Loan;
 import net.focik.homeoffice.finance.domain.loan.LoanInstallment;
+import net.focik.homeoffice.finance.domain.loan.ScheduleSource;
 import net.focik.homeoffice.finance.infrastructure.dto.BankDbDto;
 import net.focik.homeoffice.finance.infrastructure.dto.LoanDbDto;
 import net.focik.homeoffice.finance.infrastructure.dto.LoanInstallmentDbDto;
@@ -12,6 +13,7 @@ import org.javamoney.moneta.spi.MoneyUtils;
 import org.modelmapper.ModelMapper;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -37,6 +39,12 @@ public class JpaLoanMapper {
                 .loanStatus(loan.getLoanStatus())
                 .loanCost(MoneyUtils.getBigDecimal(loan.getLoanCost().getNumber()))
                 .commissionFinanced(loan.isCommissionFinanced())
+                .interestRate(loan.getInterestRate())
+                .interestRateType(loan.getInterestRateType())
+                .rrso(loan.getRrso())
+                .disbursementDate(loan.getDisbursementDate())
+                .insuranceCost(toBigDecimal(loan.getInsuranceCost()))
+                .scheduleSource(loan.getScheduleSource() != null ? loan.getScheduleSource() : ScheduleSource.CALCULATED)
                 .build();
     }
 
@@ -63,6 +71,12 @@ public class JpaLoanMapper {
                 .loanCost(Money.of(dto.getLoanCost(),"PLN"))
                 .commissionFinanced(Boolean.TRUE.equals(dto.getCommissionFinanced()))
                 .otherInfo(dto.getOtherInfo())
+                .interestRate(dto.getInterestRate())
+                .interestRateType(dto.getInterestRateType())
+                .rrso(dto.getRrso())
+                .disbursementDate(dto.getDisbursementDate())
+                .insuranceCost(toMoney(dto.getInsuranceCost()))
+                .scheduleSource(dto.getScheduleSource() != null ? dto.getScheduleSource() : ScheduleSource.CALCULATED)
                 .build();
     }
 
@@ -86,6 +100,9 @@ public class JpaLoanMapper {
                 .paymentDeadline(loanInstallment.getPaymentDeadline())
                 .paymentDate(loanInstallment.getPaymentDate())
                 .paymentStatus(loanInstallment.getPaymentStatus())
+                .principalAmount(toBigDecimal(loanInstallment.getPrincipalAmount()))
+                .interestAmount(toBigDecimal(loanInstallment.getInterestAmount()))
+                .balanceAfter(toBigDecimal(loanInstallment.getBalanceAfter()))
                 .build();
     }
 
@@ -99,6 +116,17 @@ public class JpaLoanMapper {
                 .paymentDeadline(dto.getPaymentDeadline())
                 .paymentDate(dto.getPaymentDate())
                 .paymentStatus(dto.getPaymentStatus())
+                .principalAmount(toMoney(dto.getPrincipalAmount()))
+                .interestAmount(toMoney(dto.getInterestAmount()))
+                .balanceAfter(toMoney(dto.getBalanceAfter()))
                 .build();
+    }
+
+    private static BigDecimal toBigDecimal(Money money) {
+        return money == null ? null : MoneyUtils.getBigDecimal(money.getNumber());
+    }
+
+    private static Money toMoney(BigDecimal value) {
+        return value == null ? null : Money.of(value, "PLN");
     }
 }

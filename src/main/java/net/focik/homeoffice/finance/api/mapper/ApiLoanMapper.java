@@ -4,6 +4,8 @@ import lombok.RequiredArgsConstructor;
 import net.focik.homeoffice.finance.api.dto.LoanDto;
 import net.focik.homeoffice.finance.api.dto.LoanFromPurchasesDraftDto;
 import net.focik.homeoffice.finance.api.dto.LoanInstallmentDto;
+import net.focik.homeoffice.finance.api.dto.ParsedLoanScheduleDto;
+import net.focik.homeoffice.finance.domain.loan.schedule.ParsedLoanSchedule;
 import net.focik.homeoffice.finance.domain.exception.LoanNotValidException;
 import net.focik.homeoffice.finance.domain.loan.Loan;
 import net.focik.homeoffice.finance.domain.loan.LoanFromPurchasesDraft;
@@ -47,7 +49,48 @@ public class ApiLoanMapper {
                 .otherInfo(dto.getOtherInfo())
                 .loanCost(Money.of(BigDecimal.valueOf(dto.getLoanCost().doubleValue()), "PLN"))
                 .commissionFinanced(dto.isCommissionFinanced())
+                .interestRate(toBigDecimal(dto.getInterestRate()))
+                .interestRateType(dto.getInterestRateType())
+                .rrso(toBigDecimal(dto.getRrso()))
+                .disbursementDate(dto.getDisbursementDate())
+                .insuranceCost(toMoney(dto.getInsuranceCost()))
+                .scheduleSource(dto.getScheduleSource())
+                .installments(dto.getInstallmentList() != null
+                        ? dto.getInstallmentList().stream().map(this::toScheduleRow).collect(Collectors.toList())
+                        : new ArrayList<>())
                 .build();
+    }
+
+    /**
+     * Wiersz harmonogramu z banku (nowy kredyt albo aktualizacja harmonogramu) - bez wymogu idLoan,
+     * bo kredyt może jeszcze nie istnieć. Wpłaty ustawia backend, tu brane są tylko dane harmonogramu.
+     */
+    public LoanInstallment toScheduleRow(LoanInstallmentDto dto) {
+        return LoanInstallment.builder()
+                .idLoanInstallment(dto.getIdLoanInstallment())
+                .idLoan(dto.getIdLoan())
+                .installmentNumber(dto.getInstallmentNumber())
+                .installmentAmountToPay(toMoney(dto.getInstallmentAmountToPay()))
+                .installmentAmountPaid(toMoney(dto.getInstallmentAmountPaid()))
+                .paymentDeadline(dto.getPaymentDeadline())
+                .paymentDate(dto.getPaymentDate())
+                .paymentStatus(dto.getPaymentStatus())
+                .principalAmount(toMoney(dto.getPrincipalAmount()))
+                .interestAmount(toMoney(dto.getInterestAmount()))
+                .balanceAfter(toMoney(dto.getBalanceAfter()))
+                .build();
+    }
+
+    private static BigDecimal toBigDecimal(Number value) {
+        return value == null ? null : new BigDecimal(value.toString());
+    }
+
+    private static Money toMoney(Number value) {
+        return value == null ? null : Money.of(new BigDecimal(value.toString()), "PLN");
+    }
+
+    private static Double toDouble(Money money) {
+        return money == null ? null : money.getNumber().doubleValue();
     }
 
     public LoanDto toDto(Loan l) {
@@ -66,6 +109,12 @@ public class ApiLoanMapper {
                 .loanStatus(l.getLoanStatus())
                 .loanCost(l.getLoanCost().getNumber().doubleValue())
                 .commissionFinanced(l.isCommissionFinanced())
+                .interestRate(l.getInterestRate())
+                .interestRateType(l.getInterestRateType())
+                .rrso(l.getRrso())
+                .disbursementDate(l.getDisbursementDate())
+                .insuranceCost(toDouble(l.getInsuranceCost()))
+                .scheduleSource(l.getScheduleSource())
                 .otherInfo(l.getOtherInfo() == null ? "" : l.getOtherInfo())
                 .installmentList(l.getInstallments() != null ? l.getInstallments()
                         .stream().map(this::toDto).collect(Collectors.toList()) : new ArrayList<>())
@@ -100,6 +149,9 @@ public class ApiLoanMapper {
                 .paymentDeadline(l.getPaymentDeadline())
                 .paymentDate(l.getPaymentDate())
                 .paymentStatus(l.getPaymentStatus())
+                .principalAmount(toDouble(l.getPrincipalAmount()))
+                .interestAmount(toDouble(l.getInterestAmount()))
+                .balanceAfter(toDouble(l.getBalanceAfter()))
                 .build();
     }
 
@@ -125,6 +177,20 @@ public class ApiLoanMapper {
     private void valid(LoanInstallmentDto dto) {
         if (dto.getIdLoan() == 0)
             throw new LoanNotValidException("IdLoan can't be null.");
+    }
+
+    public ParsedLoanScheduleDto toDto(ParsedLoanSchedule parsed) {
+        return ParsedLoanScheduleDto.builder()
+                .installmentList(parsed.installments().stream().map(this::toDto).collect(Collectors.toList()))
+                .loanAmount(parsed.loanAmount())
+                .interestRate(parsed.interestRate())
+                .interestRateType(parsed.interestRateType())
+                .rrso(parsed.rrso())
+                .disbursementDate(parsed.disbursementDate())
+                .balanceBeforePayment(parsed.balanceBeforePayment())
+                .warnings(parsed.warnings())
+                .notes(parsed.notes())
+                .build();
     }
 
     public LoanFromPurchasesDraftDto toDto(LoanFromPurchasesDraft draft) {

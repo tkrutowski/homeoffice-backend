@@ -7,6 +7,7 @@ import net.focik.homeoffice.finance.api.dto.ConvertPurchasesToLoanRequestDto;
 import net.focik.homeoffice.finance.api.dto.LoanDto;
 import net.focik.homeoffice.finance.api.dto.LoanFromPurchasesDraftDto;
 import net.focik.homeoffice.finance.api.dto.LoanInstallmentDto;
+import net.focik.homeoffice.finance.api.dto.ParsedLoanScheduleDto;
 import net.focik.homeoffice.finance.api.mapper.ApiLoanMapper;
 import net.focik.homeoffice.finance.domain.loan.Loan;
 import net.focik.homeoffice.finance.domain.loan.LoanFromPurchasesDraft;
@@ -15,18 +16,26 @@ import net.focik.homeoffice.finance.domain.loan.port.primary.AddLoanUseCase;
 import net.focik.homeoffice.finance.domain.loan.port.primary.ConvertPurchasesToLoanUseCase;
 import net.focik.homeoffice.finance.domain.loan.port.primary.DeleteLoanUseCase;
 import net.focik.homeoffice.finance.domain.loan.port.primary.GetLoanUseCase;
+import net.focik.homeoffice.finance.domain.loan.port.primary.ParseLoanScheduleUseCase;
+import net.focik.homeoffice.finance.domain.loan.schedule.ParsedLoanSchedule;
+import net.focik.homeoffice.finance.domain.loan.schedule.ScheduleDocument;
 import net.focik.homeoffice.finance.domain.loan.port.primary.SuggestLoanFromPurchasesUseCase;
 import net.focik.homeoffice.finance.domain.loan.port.primary.UpdateLoanUseCase;
 import net.focik.homeoffice.utils.share.PaymentStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -47,6 +56,7 @@ class LoanController {
     private final DeleteLoanUseCase deleteLoanUseCase;
     private final SuggestLoanFromPurchasesUseCase suggestLoanFromPurchasesUseCase;
     private final ConvertPurchasesToLoanUseCase convertPurchasesToLoanUseCase;
+    private final ParseLoanScheduleUseCase parseLoanScheduleUseCase;
     private final ApiLoanMapper apiLoanMapper;
 
 
@@ -152,6 +162,47 @@ class LoanController {
         log.info(MAPPED_DOMAIN_OBJECT_TO_LOAN_DTO, dto);
 
         return new ResponseEntity<>(dto, HttpStatus.OK);
+    }
+
+    /**
+     * Odczyt harmonogramu z banku przez Claude (nic nie zapisuje): pliki (PDF, zdjęcia, XLSX/XLS, CSV - kilka naraz,
+     * np. kolejne zrzuty ekranu) i/lub wklejony tekst. {@code expectedPrincipal} = kwota kredytu + prowizja
+     * w ratach - do kontroli sumy rat kapitałowych.
+     */
+    @PostMapping(value = "/schedule/parse", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('ROLE_FINANCE', 'ROLE_ADMIN')")
+    public ResponseEntity<ParsedLoanScheduleDto> parseLoanSchedule(
+            @RequestParam(value = "files", required = false) List<MultipartFile> files,
+            @RequestParam(value = "text", required = false) String text,
+            @RequestParam(value = "expectedPrincipal", required = false) BigDecimal expectedPrincipal) throws IOException {
+        List<ScheduleDocument> documents = new ArrayList<>();
+        if (files != null) {
+            for (MultipartFile file : files) {
+                if (!file.isEmpty())
+                    documents.add(new ScheduleDocument(file.getOriginalFilename(), file.getContentType(), file.getBytes()));
+            }
+        }
+        if (text != null && !text.isBlank())
+            documents.add(new ScheduleDocument(null, "text/plain", text.getBytes(StandardCharsets.UTF_8)));
+        log.info("Request to parse a loan schedule: {} file(s), text: {} chars, expected principal: {}",
+                files == null ? 0 : files.size(), text == null ? 0 : text.length(), expectedPrincipal);
+
+        ParsedLoanSchedule parsed = parseLoanScheduleUseCase.parseSchedule(documents, expectedPrincipal);
+        return ResponseEntity.ok(apiLoanMapper.toDto(parsed));
+    }
+
+    /** Harmonogram z banku dla istniejącego kredytu: raty po numerze, wpłaty zostają. */
+    @PutMapping("/{idLoan}/schedule")
+    @PreAuthorize("hasAnyRole('ROLE_FINANCE', 'ROLE_ADMIN')")
+    public ResponseEntity<LoanDto> replaceLoanSchedule(@PathVariable int idLoan,
+                                                       @RequestBody List<LoanInstallmentDto> schedule) {
+        log.info("Request to replace schedule of loan id: {} with {} installment(s)", idLoan, schedule.size());
+
+        Loan result = updateLoanUseCase.replaceLoanSchedule(idLoan,
+                schedule.stream().map(apiLoanMapper::toScheduleRow).collect(Collectors.toList()));
+        log.info("Loan schedule replaced, loan id: {}", idLoan);
+
+        return new ResponseEntity<>(apiLoanMapper.toDto(result), HttpStatus.OK);
     }
 
     @PutMapping("/status/{id}")

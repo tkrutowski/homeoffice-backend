@@ -9,7 +9,7 @@ import org.javamoney.moneta.Money;
 
 import java.time.LocalDate;
 
-@Builder
+@Builder(toBuilder = true)
 @Getter
 @ToString
 public class LoanInstallment implements Installment {
@@ -21,6 +21,12 @@ public class LoanInstallment implements Installment {
     private LocalDate paymentDeadline;
     private LocalDate paymentDate;
     private PaymentStatus paymentStatus;
+    /** Rata kapitałowa wg harmonogramu banku (null dla rat wyliczonych). */
+    private Money principalAmount;
+    /** Rata odsetkowa wg harmonogramu banku (null dla rat wyliczonych). */
+    private Money interestAmount;
+    /** Saldo kredytu po zapłacie tej raty wg harmonogramu banku (null dla rat wyliczonych). */
+    private Money balanceAfter;
 
     @Override
     public LocalDate getDeadLineDate() {

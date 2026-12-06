@@ -34,4 +34,7 @@ public class LoanInstallmentDbDto extends AuditableEntity {
     private LocalDate paymentDate;
     @Enumerated(EnumType.STRING)
     private PaymentStatus paymentStatus;
+    private BigDecimal principalAmount;
+    private BigDecimal interestAmount;
+    private BigDecimal balanceAfter;
 }

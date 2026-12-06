@@ -213,8 +213,25 @@ public class LoanFacade implements AddLoanUseCase, GetLoanUseCase, UpdateLoanUse
             loan.setIdUser(existingLoan.getIdUser());
         }
 
+        // Źródło harmonogramu ustawia tylko backend; przy harmonogramie z banku liczba rat, pierwsza rata
+        // i kwota raty wynikają z rat - zmienia je replaceLoanSchedule, nie edycja kredytu.
+        loan.setScheduleSource(existingLoan.getScheduleSource());
+        if (existingLoan.getScheduleSource() == ScheduleSource.BANK) {
+            loan.setNumberOfInstallments(existingLoan.getNumberOfInstallments());
+            loan.setFirstPaymentDate(existingLoan.getFirstPaymentDate());
+            loan.setInstallmentAmount(existingLoan.getInstallmentAmount());
+        }
+
         loanService.updateLoan(loan);
         return loanService.findLoanById(loan.getId(), true);
+    }
+
+    @Override
+    @AuditLog(action = AuditAction.UPDATE, entityType = "Loan")
+    public Loan replaceLoanSchedule(int idLoan, List<LoanInstallment> schedule) {
+        Loan existingLoan = loanService.findLoanById(idLoan, false);
+        assertCanWriteLoan(existingLoan);
+        return loanService.replaceSchedule(idLoan, schedule);
     }
 
     /**

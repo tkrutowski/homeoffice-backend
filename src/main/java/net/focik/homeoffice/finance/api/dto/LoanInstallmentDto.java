@@ -22,4 +22,7 @@ public class LoanInstallmentDto implements InstallmentDto {
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd", timezone = "Europe/Warsaw")
     private LocalDate paymentDate;
     private PaymentStatus paymentStatus;
+    private Number principalAmount;
+    private Number interestAmount;
+    private Number balanceAfter;
 }
