@@ -95,7 +95,8 @@ public class DeviceRepositoryAdapter implements DeviceRepository {
 
     private boolean isFileRemoved(FileInfoDbDto existingFile, Set<FileInfoDbDto> newFiles) {
         return newFiles == null ||
-                newFiles.stream().noneMatch(newFile -> newFile.getId().equals(existingFile.getId()));
+                // Nowo dodane pliki nie mają jeszcze id - porównanie musi znosić null.
+                newFiles.stream().noneMatch(newFile -> existingFile.getId().equals(newFile.getId()));
     }
 
 }

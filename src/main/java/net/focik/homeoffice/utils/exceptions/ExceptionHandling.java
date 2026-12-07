@@ -2,6 +2,7 @@ package net.focik.homeoffice.utils.exceptions;
 
 import jakarta.persistence.NoResultException;
 import lombok.extern.slf4j.Slf4j;
+import net.focik.homeoffice.devices.domain.exception.DeviceExtractionException;
 import net.focik.homeoffice.finance.domain.exception.LoanScheduleExtractionException;
 import net.focik.homeoffice.library.domain.exception.BookQueryExtractionException;
 import net.focik.homeoffice.userservice.domain.exceptions.*;
@@ -90,6 +91,12 @@ public class ExceptionHandling implements ErrorController {
     @ExceptionHandler(LoanScheduleExtractionException.class)
     public ResponseEntity<HttpResponse> loanScheduleExtractionException(LoanScheduleExtractionException exception) {
         log.error("Loan schedule extraction failed: " + exception.getMessage(), exception);
+        return createHttpResponse(SERVICE_UNAVAILABLE, exception.getMessage(), exception.getMessage());
+    }
+
+    @ExceptionHandler(DeviceExtractionException.class)
+    public ResponseEntity<HttpResponse> deviceExtractionException(DeviceExtractionException exception) {
+        log.error("Device extraction failed: " + exception.getMessage(), exception);
         return createHttpResponse(SERVICE_UNAVAILABLE, exception.getMessage(), exception.getMessage());
     }
 

@@ -8,13 +8,21 @@ import net.focik.homeoffice.devices.domain.model.Device;
 import net.focik.homeoffice.devices.domain.model.DeviceFile;
 import net.focik.homeoffice.devices.domain.port.primary.DeleteDeviceUseCase;
 import net.focik.homeoffice.devices.domain.port.primary.FindDeviceUseCase;
+import net.focik.homeoffice.devices.domain.port.primary.ParseDeviceUseCase;
+import net.focik.homeoffice.devices.domain.parse.DeviceSourceDocument;
+import net.focik.homeoffice.devices.domain.parse.ParsedDevice;
 import net.focik.homeoffice.devices.domain.port.primary.SaveDeviceUseCase;
 import net.focik.homeoffice.utils.share.ActiveStatus;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 
 @Slf4j
@@ -26,6 +34,7 @@ public class DeviceController {
     private final SaveDeviceUseCase saveDeviceUseCase;
     private final DeleteDeviceUseCase deleteDeviceUseCase;
     private final ApiDeviceMapper apiDeviceMapper;
+    private final ParseDeviceUseCase parseDeviceUseCase;
 
     @GetMapping
     @PreAuthorize("hasAnyAuthority('DEVICE_READ_ALL','DEVICE_READ') or hasRole('ROLE_ADMIN')")
@@ -94,6 +103,32 @@ public class DeviceController {
         log.debug("Mapped Device DTO to domain object: {}", dto);
 
         return new ResponseEntity<>(dto, HttpStatus.OK);
+    }
+
+    /** Odczyt danych urządzenia przez Claude ze zdjęć, PDF i/lub wklejonego tekstu. Nic nie zapisuje. */
+    @PostMapping(value = "/parse", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyAuthority('DEVICE_WRITE_ALL','DEVICE_WRITE') or hasRole('ROLE_ADMIN')")
+    public ResponseEntity<ParsedDevice> parseDevice(
+            @RequestParam(value = "files", required = false) List<MultipartFile> files,
+            @RequestParam(value = "text", required = false) String text,
+            @RequestParam(value = "paramNames", required = false) String paramNames) throws IOException {
+        List<DeviceSourceDocument> documents = new ArrayList<>();
+        if (files != null) {
+            for (MultipartFile file : files) {
+                if (!file.isEmpty())
+                    documents.add(new DeviceSourceDocument(file.getOriginalFilename(), file.getContentType(),
+                            file.getBytes()));
+            }
+        }
+        if (text != null && !text.isBlank())
+            documents.add(new DeviceSourceDocument(null, "text/plain", text.getBytes(StandardCharsets.UTF_8)));
+        log.info("Request to parse a device: {} file(s), text: {} chars",
+                files == null ? 0 : files.size(), text == null ? 0 : text.length());
+
+        // Nazwy parametrów w osobnych wierszach - mogą zawierać przecinki.
+        List<String> names = paramNames == null ? List.of()
+                : paramNames.lines().map(String::trim).filter(n -> !n.isEmpty()).toList();
+        return ResponseEntity.ok(parseDeviceUseCase.parseDevice(documents, names));
     }
 
     @DeleteMapping("/{id}")
