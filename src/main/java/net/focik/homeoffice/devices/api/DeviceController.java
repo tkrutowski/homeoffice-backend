@@ -155,6 +155,7 @@ public class DeviceController {
     }
 
     @PostMapping(value = "/files/{idDevice}")
+    @PreAuthorize("hasAnyAuthority('DEVICE_WRITE_ALL','DEVICE_WRITE') or hasRole('ROLE_ADMIN')")
     public ResponseEntity<Device> addFile(@RequestBody List<DeviceFile> files, @PathVariable int idDevice) {
         log.info("Adding {} files to device with ID: {}", files.size(), idDevice);
         log.debug("Files to add: {}", files);

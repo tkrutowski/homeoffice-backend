@@ -60,7 +60,7 @@ public class DeviceService {
     public Device update(Device device) {
         log.debug("Updating device {}", device);
 
-        if (device.getImageUrl() != null && !device.getImageUrl().contains("focik-home")) {
+        if (StringUtils.isNotBlank(device.getImageUrl()) && !device.getImageUrl().contains("focik-home")) {
             device.setImageUrl(saveFileUseCase.downloadAndSaveImage(device.getImageUrl(), device.getName(), Module.DEVICE_IMAGES));
         }
         List<String> removedUrls = removedFileUrls(device);
