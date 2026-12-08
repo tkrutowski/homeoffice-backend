@@ -79,8 +79,14 @@ public class DeviceRepositoryAdapter implements DeviceRepository {
     }
 
     @Override
+    @Transactional
     public void deleteDevice(Integer idDevice) {
+        // Relacja nie ma kaskady - bez tego wpisy plików zostałyby w bazie bez właściciela.
+        List<Integer> fileIds = devicesDtoRepository.findById(idDevice)
+                .map(device -> device.getFiles().stream().map(FileInfoDbDto::getId).toList())
+                .orElse(List.of());
         devicesDtoRepository.deleteById(idDevice);
+        fileInfoDbDtoRepository.deleteAllById(fileIds);
     }
 
     private void deleteRemovedFiles(DeviceDbDto newDevice, DeviceDbDto existingDevice) {

@@ -94,8 +94,11 @@ public class FileStoreController {
         return new ResponseEntity<>(new AsyncTaskStartResponse(jobId), HttpStatus.ACCEPTED);
     }
 
+    /** Pliki urządzeń mogą usuwać ci, którzy edytują urządzenia; pozostałe moduły jak dotąd. */
     @DeleteMapping("/{module}/{fileName:.+}")
-    @PreAuthorize("hasAnyAuthority('GOAHEAD_WRITE')")
+    @PreAuthorize("#module.toUpperCase().startsWith('DEVICE') "
+            + "? hasAnyAuthority('DEVICE_WRITE','DEVICE_WRITE_ALL','DEVICE_DELETE','DEVICE_DELETE_ALL') or hasRole('ROLE_ADMIN') "
+            + ": hasAuthority('GOAHEAD_WRITE')")
     public ResponseEntity<Void> deleteFile(@PathVariable String module, @PathVariable String fileName) {
         log.info("Attempting to delete file: module={}, fileName={}", module, fileName);
         if (fileName == null || fileName.isBlank()) {
