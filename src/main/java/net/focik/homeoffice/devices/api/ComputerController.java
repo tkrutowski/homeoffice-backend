@@ -98,9 +98,9 @@ public class ComputerController {
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyAuthority('COMPUTER_DELETE_ALL','COMPUTER_DELETE') or hasRole('ROLE_ADMIN')")
-    public void deleteComputer(@PathVariable Integer id) {
-        log.info("Request to delete computer with id: {}", id);
-        deleteComputerUseCase.deleteComputer(id);
+    public void deleteComputer(@PathVariable Integer id, @RequestParam ComputerType type) {
+        log.info("Request to delete computer with id: {} and type: {}", id, type);
+        deleteComputerUseCase.deleteComputer(id, type);
         log.info("Computer with id: {} deleted successfully", id);
     }
 

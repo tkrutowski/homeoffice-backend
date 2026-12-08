@@ -147,7 +147,7 @@ public class ComputerService {
         throw new DeviceNotFoundException(id);
     }
 
-    public void deleteComputer(Integer idComputer) {
-        computerRepository.deleteComputer(idComputer);
+    public void deleteComputer(Integer idComputer, ComputerType type) {
+        computerRepository.deleteComputer(idComputer, type);
     }
 }

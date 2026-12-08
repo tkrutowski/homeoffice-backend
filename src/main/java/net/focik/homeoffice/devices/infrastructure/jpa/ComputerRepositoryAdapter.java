@@ -114,8 +114,11 @@ public class ComputerRepositoryAdapter implements ComputerRepository {
     }
 
     @Override
-    public void deleteComputer(Integer id) {
-        desktopRepository.deleteById(id);
-        laptopRepository.deleteById(id);
+    public void deleteComputer(Integer id, ComputerType type) {
+        // Desktopy i laptopy mają osobne tabele i numerację - to samo id może istnieć w obu.
+        if (type == ComputerType.LAPTOP)
+            laptopRepository.deleteById(id);
+        else
+            desktopRepository.deleteById(id);
     }
 }

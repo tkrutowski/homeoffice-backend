@@ -52,7 +52,7 @@ public class ComputerFacade implements FindComputerUseCase, SaveComputerUseCase,
 
     @Override
     @AuditLog(action = AuditAction.DELETE, entityType = "Computer")
-    public void deleteComputer(Integer idComputer) {
-        computerService.deleteComputer(idComputer);
+    public void deleteComputer(Integer idComputer, ComputerType type) {
+        computerService.deleteComputer(idComputer, type);
     }
 }

@@ -15,5 +15,5 @@ public interface ComputerRepository {
 
     List<? extends Computer> findComputersByUser(int userId);
 
-    void deleteComputer(Integer id);
+    void deleteComputer(Integer id, ComputerType type);
 }
