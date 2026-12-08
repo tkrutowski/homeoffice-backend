@@ -3,6 +3,7 @@ package net.focik.homeoffice.devices.infrastructure.dto;
 import jakarta.persistence.*;
 import lombok.*;
 import net.focik.homeoffice.audit.AuditableEntity;
+import net.focik.homeoffice.devices.domain.model.DeviceComponentType;
 import net.focik.homeoffice.fileService.infrastructure.dto.FileInfoDbDto;
 import net.focik.homeoffice.finance.infrastructure.dto.FirmDbDto;
 import net.focik.homeoffice.utils.share.ActiveStatus;
@@ -33,6 +34,9 @@ class DeviceDbDto extends AuditableEntity {
     @ManyToOne
     @JoinColumn(name = "id_type")
     private DeviceTypeDbDto deviceType;
+
+    @Enumerated(EnumType.STRING)
+    private DeviceComponentType componentType;
 
     @ManyToOne
     @JoinColumn(name = "id_firm")

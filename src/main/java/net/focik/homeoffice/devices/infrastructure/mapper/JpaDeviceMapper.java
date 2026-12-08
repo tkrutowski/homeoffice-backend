@@ -31,6 +31,7 @@ public class JpaDeviceMapper {
         return DeviceDbDto.builder()
                 .id(device.getId())
                 .deviceType(mapper.map(device.getDeviceType(), DeviceTypeDbDto.class))
+                .componentType(device.getComponentType())
                 .firm(mapper.map(device.getFirm(), FirmDbDto.class))
                 .name(device.getName())
                 .purchaseDate(device.getPurchaseDate())
@@ -50,6 +51,7 @@ public class JpaDeviceMapper {
     public Device toDomain(DeviceDbDto dto) {
         return Device.builder()
                 .id(dto.getId())
+                .componentType(dto.getComponentType())
                 .firm(mapper.map(dto.getFirm(), Firm.class))
                 .deviceType(mapper.map(dto.getDeviceType(), DeviceType.class))
                 .name(dto.getName())

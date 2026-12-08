@@ -22,6 +22,7 @@ import java.util.Map;
 public class Device {
         private Integer id;
         private DeviceType deviceType;
+        private DeviceComponentType componentType;
         private Firm firm;
         private String name;
         private LocalDate purchaseDate;
