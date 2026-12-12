@@ -3,6 +3,8 @@ package net.focik.homeoffice.utils.exceptions;
 import jakarta.persistence.NoResultException;
 import lombok.extern.slf4j.Slf4j;
 import net.focik.homeoffice.devices.domain.exception.DeviceExtractionException;
+import net.focik.homeoffice.energy.domain.exception.BillExtractionException;
+import net.focik.homeoffice.energy.domain.exception.EnergyLiveUnavailableException;
 import net.focik.homeoffice.finance.domain.exception.LoanScheduleExtractionException;
 import net.focik.homeoffice.library.domain.exception.BookQueryExtractionException;
 import net.focik.homeoffice.userservice.domain.exceptions.*;
@@ -91,6 +93,19 @@ public class ExceptionHandling implements ErrorController {
     @ExceptionHandler(LoanScheduleExtractionException.class)
     public ResponseEntity<HttpResponse> loanScheduleExtractionException(LoanScheduleExtractionException exception) {
         log.error("Loan schedule extraction failed: " + exception.getMessage(), exception);
+        return createHttpResponse(SERVICE_UNAVAILABLE, exception.getMessage(), exception.getMessage());
+    }
+
+    @ExceptionHandler(BillExtractionException.class)
+    public ResponseEntity<HttpResponse> billExtractionException(BillExtractionException exception) {
+        log.error("Energy bill extraction failed: " + exception.getMessage(), exception);
+        return createHttpResponse(SERVICE_UNAVAILABLE, exception.getMessage(), exception.getMessage());
+    }
+
+    @ExceptionHandler(EnergyLiveUnavailableException.class)
+    public ResponseEntity<HttpResponse> energyLiveUnavailableException(EnergyLiveUnavailableException exception) {
+        // Bez stack trace'u: to oczekiwany stan instancji (EC2), a frontend odpytuje co 2 s.
+        log.warn("Energy live view unavailable: {}", exception.getMessage());
         return createHttpResponse(SERVICE_UNAVAILABLE, exception.getMessage(), exception.getMessage());
     }
 

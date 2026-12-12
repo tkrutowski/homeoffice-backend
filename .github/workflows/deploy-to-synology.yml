@@ -118,4 +118,5 @@ jobs:
               -e TRANSACTION_REMINDER=true \
               -e PURCHASE_REPORT=true \
               -e APP_INSTANCE=synology \
+              -e ENERGY_COLLECTOR=true \
               homeoffice:${{ steps.get_version.outputs.version }}

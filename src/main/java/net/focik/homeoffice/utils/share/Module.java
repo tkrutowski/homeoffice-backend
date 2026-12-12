@@ -9,7 +9,8 @@ public enum Module {
     DEVICE_FILES("/homeoffice/devices/files/"),
     BOOK("/homeoffice/images/books/"),
     GO_AHEAD("/goahead/"),
-    GO_AHEAD_COST("/goahead/cost/");
+    GO_AHEAD_COST("/goahead/cost/"),
+    ENERGY_BILLS("/homeoffice/energy/bills/");
 
     private final String directory;
 
